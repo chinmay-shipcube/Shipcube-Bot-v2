@@ -4,6 +4,9 @@ Every change bumps the version in `manifest.json`. The side panel shows the vers
 
 | Version | What changed |
 |---|---|
+| 2.9.9 | 🎨 Colour my rows: tick it, pick a colour (picker or quick swatches) and when a run starts the Order Number cells of the chosen rows are coloured, so the team can see who works where. Needs Sheet script v15 (without it the run just goes on and the log says so). |
+| 2.9.8 | Several PCs can now write to the sheet at the same time: Sheet script v14 no longer locks Single-orders reads/writes (each PC writes its own rows). Paste the new script and deploy a New version; Test connection should say v14. |
+| 2.9.7 | The "need a look" list shows only the SKU(s) for SKU errors (no "error sku -"; the sheet Status keeps it), and Copy list copies the same. The list no longer jumps back to the left / top while a run is going - it is only redrawn when it changes and keeps its scroll position. |
 | 2.9.6 | Allocation errors: "We can't seem to allocate 505954" is now written in Status as just "error sku - 505954" (several SKUs joined with commas). New "Copy SKUs" button in the "need a look" list copies only the SKUs, one per line. |
 | 2.9.5 | “The order is locked by another user”: the order is no longer marked as failed at once - it goes to the end of the queue and is tried again after 45 s, up to 3 times; only then it is written as an error.
 | 2.9.4 | The “run finished” notification always shows (no option); ⚙ Settings › Sound only has the Play the sound tick, Test and Stop sound.

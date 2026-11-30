@@ -387,6 +387,14 @@ async function soStart(fresh, openSheet, test, speed, check, sig) {
   items = items.filter((x) => !(x.sci && !x.id));
   if (bad.length) log(`Rows ${bad.map((x) => x.row).join(", ")}: the Order Number shows as 5.78E+17 (lost digits) and there's no Order Id — skipped. Format that column as Plain text.`, "warn");
   if (!items.length) { log(`Nothing to do on "${r.sheet}"${skipped ? ` — ${skipped} row(s) already Completed` : ""}.`, "warn"); return; }
+  if (so.paint) {                                   // 🎨 colour the Order Numbers of the chosen rows, so the team can see who is working where
+    const rr = (r.items || []).map((x) => x.row);
+    if (rr.length) {
+      const pr = await sheetPost(url, token, Object.assign({ action: "soPaint", from: Math.min.apply(null, rr), to: Math.max.apply(null, rr), color: so.paintColor || "#fbbc04" }, tgt));
+      if (pr.ok) log(`Coloured ${pr.painted} Order Number(s) in rows ${pr.from}–${pr.to}`, "muted");
+      else log(/Unknown action/i.test(pr.error || "") ? "Colour my rows needs the NEW Apps Script (v15): paste “ShipCube Sheet Script.gs.txt”, Save, Deploy › Manage deployments › ✎ › New version. The run goes on without colouring." : `Couldn't colour the rows: ${pr.error}`, "warn");
+    }
+  }
   s = { running: true, paused: false, items, pos: 0, retry: [], active: {}, idle: [], ok: 0, fail: 0, dryOk: 0, failed: [], writes: [], written: 0,
         conc: Math.max(1, Math.min(10, +c.speed || 4)), dry: false, sheet: r.sheet, target: tgt, errValue: so.errValue || "Error", client: soClient(c), startedAt: Date.now(), finishedAt: null, skipped, durations: [], sig: sig || "" };
   await setSO(s);

@@ -19,6 +19,7 @@ function fillMain() {
   $("skipDone").checked = cfg.so.skipDone !== false; $("errRun").checked = cfg.so.check === "error"; $("checkSel").value = cfg.so.check === "blank" ? "blank" : "all"; $("checkSel").disabled = $("errRun").checked; $("revBtn").classList.toggle("on", !!cfg.so.reverse);
 
   $("ownWin").checked = cfg.ownWindow !== false;
+  $("paintOn").checked = !!cfg.so.paint; $("paintCol").value = cfg.so.paintColor || "#fbbc04"; if (window.paintShow) window.paintShow();
   showSheet();
 }
 // ---------------- which Google Sheet: "Auto" = the sheet open in the tab you're looking at (like the Tracking Bot),
@@ -113,6 +114,34 @@ $("revBtn").onclick = () => { cfg.so.reverse = !cfg.so.reverse; $("revBtn").clas
 $("skipDone").onchange = () => { cfg.so.skipDone = $("skipDone").checked; saveSoon(); };
 $("soRetry").onclick = async () => { if (so && so.running) return; syncMain(); await saveCfg(); send("soRetry"); };
 
+(function () {                                      // 🎨 colour my rows: a Google-Sheets-style fill colour palette under the row selection
+  const G = [["#000000","#434343","#666666","#999999","#b7b7b7","#cccccc","#d9d9d9","#efefef","#f3f3f3","#ffffff"],
+    ["#980000","#ff0000","#ff9900","#ffff00","#00ff00","#00ffff","#4a86e8","#0000ff","#9900ff","#ff00ff"],
+    ["#e6b8af","#f4cccc","#fce5cd","#fff2cc","#d9ead3","#d0e0e3","#c9daf8","#cfe2f3","#d9d2e9","#ead1dc"],
+    ["#dd7e6b","#ea9999","#f9cb9c","#ffe599","#b6d7a8","#a2c4c9","#a4c2f4","#9fc5e8","#b4a7d6","#d5a6bd"],
+    ["#cc4125","#e06666","#f6b26b","#ffd966","#93c47d","#76a5af","#6d9eeb","#6fa8dc","#8e7cc3","#c27ba0"],
+    ["#a61c00","#cc0000","#e69138","#f1c232","#6aa84f","#45818e","#3c78d8","#3d85c6","#674ea7","#a64d79"],
+    ["#85200c","#990000","#b45f06","#bf9000","#38761d","#134f5c","#1155cc","#0b5394","#351c75","#741b47"],
+    ["#5b0f00","#660000","#783f04","#7f6000","#274e13","#0c343d","#1c4587","#073763","#20124d","#4c1130"]];
+  const STD = ["#000000","#ffffff","#4285f4","#ea4335","#fbbc04","#34a853","#ff6d01","#46bdc6"];
+  const pop = $("paintPop");
+  const cur = () => ($("paintCol").value || "#fbbc04").toLowerCase();
+  const paintShow = () => { $("paintSwatch").style.background = cur(); };
+  const set = (c) => { $("paintCol").value = c; cfg.so.paintColor = c; cfg.so.paint = true; $("paintOn").checked = true; paintShow(); saveSoon(); build(); };
+  const dot = (c) => `<span data-c="${c}" title="${c}" style="width:20px;height:20px;border-radius:50%;background:${c};cursor:pointer;border:1px solid rgba(128,128,128,.55);display:inline-flex;align-items:center;justify-content:center;font-size:12px;color:${/^#(0|1|2|3|4|5|6)/i.test(c) && c !== "#ffff00" ? "#fff" : "#000"}">${cur() === c ? "&#10003;" : ""}</span>`;
+  const grid = (rows) => rows.map((r) => `<div style="display:flex;gap:4px;margin-bottom:4px">${r.map(dot).join("")}</div>`).join("");
+  function build() {
+    pop.innerHTML = `<div id="paintReset" style="cursor:pointer;font-size:12px;margin-bottom:8px">&#10006; Reset (no colour)</div>${grid(G.slice(0, 2))}<div style="height:4px"></div>${grid(G.slice(2))}<div class="hint" style="margin:6px 0 4px;text-transform:uppercase;letter-spacing:.04em">Standard</div>${grid([STD])}
+      <div class="hint" style="margin:6px 0 4px;text-transform:uppercase;letter-spacing:.04em">Custom</div><label style="cursor:pointer;font-size:12px;display:flex;align-items:center;gap:6px"><input type="color" id="paintCustom" value="${cur()}" style="width:28px;height:22px;padding:0;border:none;background:none"> Pick any colour…</label>`;
+    $("paintCustom").oninput = () => { $("paintCol").value = $("paintCustom").value; cfg.so.paintColor = $("paintCustom").value; cfg.so.paint = true; $("paintOn").checked = true; paintShow(); saveSoon(); };
+    $("paintReset").onclick = () => { cfg.so.paint = false; $("paintOn").checked = false; pop.classList.add("hide"); saveSoon(); };
+  }
+  pop.onclick = (e) => { const c = e.target.closest("[data-c]"); if (c) { set(c.dataset.c); pop.classList.add("hide"); } };
+  $("paintBtn").onclick = (e) => { e.stopPropagation(); build(); pop.classList.toggle("hide"); };
+  document.addEventListener("click", (e) => { if (!pop.contains(e.target) && e.target !== $("paintBtn")) pop.classList.add("hide"); });
+  $("paintOn").onchange = () => { cfg.so.paint = $("paintOn").checked; saveSoon(); };
+  window.paintShow = paintShow;
+})();
 $("ownWin").onchange = () => { cfg.ownWindow = $("ownWin").checked; saveSoon(); };
 
 function openSettings() {
@@ -195,7 +224,7 @@ $("testSo").onclick = async () => {
 function syncMain() {
   cfg.speed = +$("speed").value || 4; cfg.bulkSpeed = +$("bulkSpeed").value || 2;
   cfg.so.from = $("from").value.replace(/\D/g, ""); cfg.so.to = $("to").value.replace(/\D/g, "");
-  cfg.so.skipDone = $("skipDone").checked; cfg.so.check = $("errRun").checked ? "error" : $("checkSel").value; cfg.ownWindow = $("ownWin").checked;
+  cfg.so.skipDone = $("skipDone").checked; cfg.so.check = $("errRun").checked ? "error" : $("checkSel").value; cfg.ownWindow = $("ownWin").checked; cfg.so.paint = $("paintOn").checked; cfg.so.paintColor = $("paintCol").value;
   if ($("cliMain").value) cfg.so.client = $("cliMain").value;
   cfg.so.manualCols = $("soManual").checked;
   if (cfg.so.manualCols) { cfg.so.idCol = colL($("soId").value); cfg.so.orderCol = colL($("soOrd").value); cfg.so.statusCol = colL($("soSt").value); }

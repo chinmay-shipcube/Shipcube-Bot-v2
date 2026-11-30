@@ -22,7 +22,7 @@
  *                                   (you can download that file as Excel any time).
  */
 
-const SCRIPT_VERSION = 13;  // the bot shows this in Settings > Test connection
+const SCRIPT_VERSION = 15;  // the bot shows this in Settings > Test connection
 const TOKEN = 'shipcube';   // password - must match "Password" in the bot's Settings > Google Sheet
 const SHEET_NAME = '';      // tab name to write to; leave '' to use the FIRST tab
 
@@ -56,8 +56,16 @@ function pageKey(url) {
 }
 
 function doPost(e) {
-  const lock = LockService.getScriptLock();
-  try { lock.waitLock(25000); } catch (err) { return reply({ ok: false, error: 'the sheet script is busy (another PC is writing) - retrying' }); }
+  // v14: reading and writing the Single-orders sheet needs NO lock - every PC writes its own rows (separate cells), so any number of PCs can write at the same time.
+  // Only the old actions that search / append rows (Bulk Ship) still take the lock, so two of them never pick the same row.
+  let lock = null;
+  try {
+    const act = String(JSON.parse((e && e.postData && e.postData.contents) || '{}').action || '');
+    if (!/^(version|ping|soTabs|soRead|soWrite|soPaint)$/.test(act)) {
+      lock = LockService.getScriptLock();
+      try { lock.waitLock(25000); } catch (err) { lock = null; return reply({ ok: false, error: 'the sheet script is busy (another PC is writing) - retrying' }); }
+    }
+  } catch (err0) { /* bad JSON: handled below */ }
   try {
     const data = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     if (data.token !== TOKEN) return reply({ ok: false, error: 'Wrong password (TOKEN)' });
@@ -67,7 +75,7 @@ function doPost(e) {
       const gid = (String(data.ss || '').match(/[#&?]gid=(\d+)/) || [])[1] || '';
       return reply({ ok: true, version: SCRIPT_VERSION, file: ss.getName(), open: gid, tabs: ss.getSheets().filter(function (x) { return !x.isSheetHidden(); }).map(function (x) { return { name: x.getName(), gid: String(x.getSheetId()) }; }) });
     }
-    if (data.action === 'soRead' || data.action === 'soWrite') return reply(singleOrders_(data));
+    if (data.action === 'soRead' || data.action === 'soWrite' || data.action === 'soPaint') return reply(singleOrders_(data));
     const sh = mainSheet(data.tab);
     if (!sh) return reply({ ok: false, error: 'Tab "' + (data.tab || SHEET_NAME) + '" not found' });
 
@@ -143,7 +151,7 @@ function doPost(e) {
   } catch (err) {
     return reply({ ok: false, error: String(err) });
   } finally {
-    lock.releaseLock();
+    if (lock) lock.releaseLock();
   }
 }
 
@@ -403,6 +411,23 @@ function singleOrders_(data) {
       items.push({ row: from + i, order: o, id: /^\d{5,}$/.test(id) ? id : '', status: String(st[i][0]).trim(), sci: /e\+\d+$/i.test(o) });
     }
     return { ok: true, version: SCRIPT_VERSION, items: items, sheet: sh.getName(), last: last, cols: cols, file: sh.getParent().getName() };
+  }
+  // soPaint (v15): colour the Order Number cells of rows from..to (only the cells that hold an order) - "this is my work" marker
+  if (data.action === 'soPaint') {
+    const color = /^#[0-9a-f]{6}$/i.test(String(data.color || '')) ? String(data.color) : '#fbbc04';
+    const from = Math.max(1, parseInt(data.from, 10) || 1);
+    const to = Math.min(last, parseInt(data.to, 10) || last);
+    if (to < from) return { ok: true, painted: 0 };
+    const n = to - from + 1, rg = sh.getRange(from, oc, n, 1);
+    const vals = rg.getDisplayValues(), bgs = rg.getBackgrounds();
+    let k = 0;
+    for (let i = 0; i < n; i++) {
+      const o = String(vals[i][0]).trim();
+      if (!o || /^order\s*(number|no|id|#)/i.test(o)) continue;
+      if (String(bgs[i][0]).toLowerCase() !== color.toLowerCase()) { bgs[i][0] = color; k++; }
+    }
+    if (k) rg.setBackgrounds(bgs);
+    return { ok: true, painted: k, from: from, to: to };
   }
   // soWrite: [{row, order, value}] - checks the order is still on that row, else finds its new row
   const writes = data.writes || [];

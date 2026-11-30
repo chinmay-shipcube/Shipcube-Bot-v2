@@ -117,6 +117,12 @@
     <div class="row range" style="margin-top:4px">From <input id="from" inputmode="numeric" placeholder="first"> to <input id="to" inputmode="numeric" placeholder="last">
       <span class="muted">or</span> <input id="count" inputmode="numeric" placeholder="all" title="How many rows from the From row (e.g. From 850 + 50 rows = rows 850–899)"> <span class="muted">rows</span></div>
     <div class="hint" id="rangeHint" style="margin-top:3px"></div>
+    <div class="row" style="margin-top:6px;justify-content:flex-start;gap:8px;position:relative">
+      <label style="font-size:12px" title="When a run starts, the Order Number cells of the rows above are coloured with this colour, so everybody can see which rows are being worked on."><input type="checkbox" id="paintOn"> 🎨 Colour my rows</label>
+      <button type="button" id="paintBtn" title="Fill colour" style="padding:2px 6px;display:flex;align-items:center;gap:5px"><span style="font-size:13px">&#9650;</span><span id="paintSwatch" style="width:16px;height:16px;border-radius:3px;border:1px solid rgba(128,128,128,.7);display:inline-block"></span></button>
+      <input type="hidden" id="paintCol" value="#fbbc04">
+      <div id="paintPop" class="hide" style="position:absolute;top:100%;left:0;z-index:50;margin-top:4px;background:var(--card);border:1px solid var(--bd,#888);border-radius:8px;padding:10px;box-shadow:0 4px 18px rgba(0,0,0,.45)"></div>
+    </div>
     <div class="row" style="margin-top:8px;gap:6px"><span class="lbl" style="margin:0;width:64px">Check</span>
       <select id="checkSel" style="flex:1;min-width:0" title="Which rows to do, by what their Status says"><option value="all">All rows (Completed / Already Fulfilled are skipped)</option><option value="blank">Only blank Status</option></select>
       <button id="revBtn" title="Reverse: go from the bottom row up to the top" style="padding:4px 9px">⇅ Reverse</button></div>

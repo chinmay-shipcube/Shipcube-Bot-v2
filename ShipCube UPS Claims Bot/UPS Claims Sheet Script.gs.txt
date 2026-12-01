@@ -1,0 +1,185 @@
+/**
+ * ShipCube UPS Claims Bot -> Google Sheet   (v1)
+ * LAST UPDATED: 2026-11-30
+ *
+ * Paste this whole file into the sheet: Extensions > Apps Script (replace everything), Save,
+ * then Deploy > New deployment > Web app (Execute as: Me, Who has access: Anyone) and copy the /exec link
+ * into the bot: ⚙ Settings > Google Sheet > Web app link.
+ * Updating later: Deploy > Manage deployments > edit (pencil) > Version: New version > Deploy (the link stays the same).
+ *
+ * WHAT IT DOES
+ *   The bot asks for the rows (with their tracking numbers) in the row range you chose, looks every
+ *   tracking number up on the UPS "Claims" page, and sends the claim status back here.
+ *   This script writes it into the "Claim Status ..." column of the same row.
+ *   One cell can hold several tracking numbers (one per line): the Claim Status cell then gets one
+ *   line per tracking number, in the same order.  Nothing found for a number = "Not found".
+ *
+ * COLUMNS - found by their heading (any of the first 5 rows, any order, "_" and line breaks count as a space):
+ *   Tracking number   (also: Tracking Numbers, Tracking, Tracking #, Tracking No, AWB)
+ *   Claim Status ...  the heading must START with "Claim Status". If several columns do (e.g. "Claim Status"
+ *                     and "Claim Status 30/11/26") the one whose heading has a DATE / number in it wins
+ *                     (so you can rename it to today's date every day); otherwise the right-most one.
+ *   Order Date        used by the bot as the start date of the UPS search (optional)
+ *   The bot's Settings can also force a column letter if you ever rename a heading.
+ */
+
+const SCRIPT_VERSION = 1;
+const TOKEN = 'shipcube';   // password - must match "Password" in the bot's Settings > Google Sheet
+
+const COLUMNS = {
+  tracking: ['tracking number', 'tracking numbers', 'tracking', 'tracking no', 'tracking no.', 'tracking #', 'tracking id', 'awb'],
+  date:     ['order date', 'date ordered', 'order placed', 'order created', 'order created date']
+};
+
+// ---------------------------------------------------------------- helpers
+function H_(v) { return String(v == null ? '' : v).toLowerCase().replace(/[_\s]+/g, ' ').trim(); }
+function colNum_(letters) {
+  const s = String(letters || '').toUpperCase().replace(/[^A-Z]/g, '');
+  if (!s) return 0;
+  let n = 0; for (let i = 0; i < s.length; i++) n = n * 26 + (s.charCodeAt(i) - 64);
+  return n;
+}
+function colLetter_(n) { let s = ''; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; }
+function reply_(obj) { return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON); }
+
+function book_(data) {
+  let act = null;
+  try { act = SpreadsheetApp.getActiveSpreadsheet(); } catch (e) {}
+  const id = data.sheetId || ((String(data.ss || '').match(/\/d\/([A-Za-z0-9_-]+)/) || [])[1] || '');
+  if (!id || (act && act.getId() === id)) {
+    if (!act) throw new Error('Start the bot from the Google Sheet (the script is not attached to a sheet).');
+    return act;
+  }
+  try { return SpreadsheetApp.openById(id); }
+  catch (e) {
+    throw new Error("Can't open this spreadsheet. If it is an Excel file (.XLSX next to the name) use File > Save as Google Sheets first. " +
+      'Otherwise the account that deployed the script needs edit access to it.');
+  }
+}
+function sheet_(ss, data) {
+  const gid = String(data.gid || (String(data.ss || '').match(/[#&?]gid=(\d+)/) || [])[1] || '');
+  if (data.tab) { const t = ss.getSheetByName(String(data.tab)); if (!t) throw new Error('Tab "' + data.tab + '" not found'); return t; }
+  if (gid) { const g = ss.getSheets().filter(function (x) { return String(x.getSheetId()) === gid; })[0]; if (g) return g; }
+  return ss.getSheets()[0];
+}
+
+// find the columns by heading (first 5 rows)
+function findColumns_(sh, data) {
+  const lastCol = Math.max(sh.getLastColumn(), 1), hr = Math.min(5, Math.max(sh.getLastRow(), 1));
+  const grid = sh.getRange(1, 1, hr, lastCol).getDisplayValues();
+  let track = 0, date = 0, headerRow = 1;
+  const claims = [];
+  for (let r = 0; r < grid.length; r++) {
+    for (let c = 0; c < lastCol; c++) {
+      const h = H_(grid[r][c]);
+      if (!h) continue;
+      if (!track && COLUMNS.tracking.indexOf(h) >= 0) { track = c + 1; headerRow = r + 1; }
+      if (!date && COLUMNS.date.indexOf(h) >= 0) date = c + 1;
+      if (/^claim status\b/.test(h)) claims.push({ col: c + 1, name: String(grid[r][c]).replace(/\s+/g, ' ').trim(), dated: /\d/.test(h) });
+    }
+  }
+  let claim = 0, claimName = '';
+  const dated = claims.filter(function (x) { return x.dated; });
+  const pool = dated.length ? dated : claims;
+  if (pool.length) { const best = pool[pool.length - 1]; claim = best.col; claimName = best.name; }
+  // letters typed in the bot's Settings win
+  const t2 = colNum_(data.trackCol), c2 = colNum_(data.claimCol), d2 = colNum_(data.dateCol);
+  if (t2) track = t2;
+  if (c2) { claim = c2; claimName = String(sh.getRange(headerRow, c2).getDisplayValue()).replace(/\s+/g, ' ').trim(); }
+  if (d2) date = d2;
+  return { track: track, claim: claim, claimName: claimName, date: date, headerRow: headerRow };
+}
+function colsInfo_(m) {
+  return { tracking: m.track ? colLetter_(m.track) : '', claim: m.claim ? colLetter_(m.claim) : '', claimName: m.claimName || '', date: m.date ? colLetter_(m.date) : '', headerRow: m.headerRow };
+}
+
+// "1ZWH...\n1ZWH..." -> ['1ZWH...', '1ZWH...']
+function splitTns_(s) {
+  return String(s == null ? '' : s).split(/[\s,;|]+/)
+    .filter(function (t) { return !/^\d+(\.\d+)?E\+\d+$/i.test(t); })            // 9.36129E+21 = the number lost its digits
+    .map(function (t) { return t.replace(/[^A-Za-z0-9]/g, '').toUpperCase(); })
+    .filter(function (t) { return t.length >= 8; });
+}
+function isoDate_(v) {
+  if (v instanceof Date && !isNaN(v)) return Utilities.formatDate(v, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  const s = String(v == null ? '' : v).trim();
+  let m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);                      // US order: 07/29/26
+  if (m) { const y = +m[3] < 100 ? 2000 + +m[3] : +m[3]; return y + '-' + ('0' + m[1]).slice(-2) + '-' + ('0' + m[2]).slice(-2); }
+  m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (m) return m[1] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[3]).slice(-2);
+  const d = new Date(s);
+  return isNaN(d) ? '' : Utilities.formatDate(d, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+}
+
+// ---------------------------------------------------------------- web app
+function doPost(e) {
+  try {
+    const data = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    if (data.token !== TOKEN) return reply_({ ok: false, error: 'Wrong password (TOKEN)' });
+    if (data.action === 'version') return reply_({ ok: true, version: SCRIPT_VERSION });
+    const ss = book_(data);
+    if (data.action === 'tabs') {
+      const gid = (String(data.ss || '').match(/[#&?]gid=(\d+)/) || [])[1] || '';
+      return reply_({ ok: true, version: SCRIPT_VERSION, file: ss.getName(), open: gid, tabs: ss.getSheets().filter(function (x) { return !x.isSheetHidden(); }).map(function (x) { return { name: x.getName(), gid: String(x.getSheetId()) }; }) });
+    }
+    const sh = sheet_(ss, data);
+    const map = findColumns_(sh, data);
+    if (data.action === 'ping') return reply_({ ok: true, version: SCRIPT_VERSION, file: ss.getName(), sheet: sh.getName(), cols: colsInfo_(map), last: sh.getLastRow() });
+    if (!map.track) return reply_({ ok: false, error: 'No "Tracking number" column found in the first 5 rows of "' + sh.getName() + '"' });
+    if (!map.claim) return reply_({ ok: false, error: 'No "Claim Status ..." column found in the first 5 rows of "' + sh.getName() + '"' });
+    if (data.action === 'read') return reply_(read_(sh, map, data, ss));
+    if (data.action === 'write') return reply_(write_(sh, map, data));
+    return reply_({ ok: false, error: 'Unknown action' });
+  } catch (err) {
+    return reply_({ ok: false, error: String(err && err.message || err) });
+  }
+}
+
+// read: [{row, tns:[...], date:'YYYY-MM-DD', status:'current Claim Status text'}]
+function read_(sh, map, data, ss) {
+  const last = sh.getLastRow();
+  const from = Math.max(map.headerRow + 1, parseInt(data.from, 10) || 1);
+  const to = Math.min(last, parseInt(data.to, 10) || last);
+  const info = { ok: true, version: SCRIPT_VERSION, file: ss.getName(), sheet: sh.getName(), cols: colsInfo_(map), last: last, items: [] };
+  if (to < from) return info;
+  const n = to - from + 1;
+  const tr = sh.getRange(from, map.track, n, 1).getDisplayValues();
+  const st = sh.getRange(from, map.claim, n, 1).getDisplayValues();
+  const dt = map.date ? sh.getRange(from, map.date, n, 1).getValues() : null;
+  for (let i = 0; i < n; i++) {
+    const tns = splitTns_(tr[i][0]);
+    if (!tns.length) continue;
+    info.items.push({ row: from + i, tns: tns, date: dt ? isoDate_(dt[i][0]) : '', status: String(st[i][0]).trim() });
+  }
+  return info;
+}
+
+// write: writes [{row, key, value}] - key = the first tracking number of the row; checked against the sheet first
+function write_(sh, map, data) {
+  const writes = data.writes || [];
+  if (!writes.length) return { ok: true, written: 0 };
+  const last = Math.max(sh.getLastRow(), 1);
+  const tr = sh.getRange(1, map.track, last, 1).getDisplayValues();
+  const has = function (r, key) { return !key || splitTns_((tr[r - 1] || [''])[0]).indexOf(String(key).toUpperCase()) >= 0; };
+  const byRow = {}, moved = [], missing = [];
+  writes.forEach(function (w) {
+    let r = parseInt(w.row, 10) || 0;
+    if (!r || r > last || !has(r, w.key)) {               // the sheet changed (rows sorted / inserted): find the row again
+      let f = 0;
+      for (let i = map.headerRow; i < tr.length && !f; i++) if (has(i + 1, w.key) && w.key) f = i + 1;
+      if (!f) { missing.push(w.key || r); return; }
+      moved.push(r + '->' + f); r = f;
+    }
+    byRow[r] = String(w.value == null ? '' : w.value);
+  });
+  const rows = Object.keys(byRow).map(Number).sort(function (a, b) { return a - b; });
+  for (let a = 0; a < rows.length;) {                     // neighbouring rows in one call
+    let b = a; while (b + 1 < rows.length && rows[b + 1] === rows[b] + 1) b++;
+    const run = rows.slice(a, b + 1);
+    const rg = sh.getRange(run[0], map.claim, run.length, 1);
+    rg.setNumberFormat('@');
+    rg.setValues(run.map(function (r) { return [byRow[r]]; }));
+    a = b + 1;
+  }
+  return { ok: true, written: rows.length, moved: moved, missing: missing };
+}

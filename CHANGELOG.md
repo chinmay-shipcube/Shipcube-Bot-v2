@@ -4,6 +4,9 @@ Every change bumps the version in `manifest.json`. The side panel shows the vers
 
 | Version | What changed |
 |---|---|
+| 2.9.12 | Friendlier panel: settings grouped in 3 cards (Sheet & client · Rows to do · Options); the ▶ Start / ⏸ Pause / ■ Stop bar stays pinned at the top while you scroll; a status pill (Ready / Running · N tabs / Paused / Done) and a progress bar (done / total · %). |
+| 2.9.11 | ▶ Start (and ▶ Generate all) are green, ■ Stop is red, so they are easy to find. |
+| 2.9.10 | Colour my rows: now a Google-Sheets-style colour palette (greys, vivid colours, light/dark shades, Standard, Custom, Reset) placed directly under the row selection. |
 | 2.9.9 | 🎨 Colour my rows: tick it, pick a colour (picker or quick swatches) and when a run starts the Order Number cells of the chosen rows are coloured, so the team can see who works where. Needs Sheet script v15 (without it the run just goes on and the log says so). |
 | 2.9.8 | Several PCs can now write to the sheet at the same time: Sheet script v14 no longer locks Single-orders reads/writes (each PC writes its own rows). Paste the new script and deploy a New version; Test connection should say v14. |
 | 2.9.7 | The "need a look" list shows only the SKU(s) for SKU errors (no "error sku -"; the sheet Status keeps it), and Copy list copies the same. The list no longer jumps back to the left / top while a run is going - it is only redrawn when it changes and keeps its scroll position. |

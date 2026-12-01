@@ -285,6 +285,13 @@ function renderSO() {
   $("soStart").classList.toggle("hide", running && !(s.paused && chg));      // paused + settings changed: ▶ Start (new run) replaces ▶ Resume          // while running (or paused) only Pause/Resume + Stop show
   $("soPause").classList.toggle("hide", !!(running && s.paused && chg)); $("soPause").disabled = !running; $("soPause").textContent = s && s.paused ? "▶ Resume" : "⏸ Pause";
   $("soStop").disabled = !running; $("soFresh").disabled = running;
+  { // status pill + progress bar
+    const total = s ? s.items.length : 0, done = s ? Math.min(total, s.ok + s.fail + (s.dryOk || 0)) : 0, pct = total ? Math.round(done / total * 100) : 0;
+    const pill = $("soPill"), fin = !!(s && s.finishedAt && !running);
+    pill.className = "pill" + (running ? (s.paused ? " pause" : " run") : fin ? (s.fail ? " err" : " done") : "");
+    pill.textContent = running ? (s.paused ? "⏸ Paused" : `● Running · ${active.length} tab${active.length === 1 ? "" : "s"}`) : fin ? (s.fail ? `Done · ${s.fail} failed` : "✓ Done") : (s && left > 0 ? "Stopped" : "Ready");
+    $("soBar").style.width = pct + "%"; $("soProgTx").textContent = total ? `${done} / ${total} · ${pct}%` : "";
+  }
   const nf = s && !running ? (s.failed || []).filter((f) => f.item).length : 0;          // ↻ Retry failed after a run
   $("soRetry").classList.toggle("hide", !nf); $("soRetry").textContent = `↻ Retry failed (${nf})`;
   // speed

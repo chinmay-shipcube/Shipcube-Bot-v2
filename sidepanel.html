@@ -31,6 +31,22 @@
   button:hover{border-color:var(--blue);color:var(--blue)}
   button.p{background:var(--blue);color:#fff;border-color:var(--blue)}
   button.p:hover{background:var(--blue2);color:#fff}
+  button#soStart,button#bGen{background:#1E8E3E;border-color:#1E8E3E;color:#fff}
+  button#soStart:hover,button#bGen:hover{background:#188038;border-color:#188038;color:#fff}
+  button#soStop,button#bStop{background:#D93025;border-color:#D93025;color:#fff}
+  button#soStop:hover,button#bStop:hover{background:#B3261E;border-color:#B3261E;color:#fff}
+  :root[data-theme=dark] button#soStart,:root[data-theme=dark] button#bGen,:root[data-theme=dark] button#soStop,:root[data-theme=dark] button#bStop{color:#fff}
+  .sec{background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:10px 11px 12px;margin-top:10px}
+  .sec h5{margin:0 0 6px;font:700 11px "Segoe UI",sans-serif;text-transform:uppercase;letter-spacing:.6px;color:var(--mute)}
+  .actbar{position:sticky;top:52px;z-index:4;background:var(--card);margin:12px -12px 0;padding:9px 12px 8px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);box-shadow:0 3px 8px rgba(0,0,0,.12)}
+  .actbar button{padding:9px 13px}
+  .actbar button#soStart{flex:1.3;font-size:13.5px}.actbar button#soStop{flex:1}
+  .prog{display:flex;align-items:center;gap:8px;margin-top:8px}
+  .pill{font-size:11px;font-weight:700;padding:2px 9px;border-radius:999px;background:var(--soft);color:var(--mute);border:1px solid var(--line);white-space:nowrap}
+  .pill.run{background:#E6F4EA;color:#137333;border-color:#B7E1C1}.pill.pause{background:var(--warnbg);color:var(--warntx);border-color:var(--warnbd)}.pill.done{background:var(--blue-soft);color:var(--blue);border-color:var(--waitbd)}.pill.err{background:var(--badbg);color:var(--badtx);border-color:var(--badbd)}
+  :root[data-theme=dark] .pill.run{background:#14301E;color:#7EE2A0;border-color:#24573A}
+  .bar{flex:1;height:7px;border-radius:99px;background:var(--line);overflow:hidden}.bar i{display:block;height:100%;width:0;background:#1E8E3E;border-radius:99px;transition:width .4s}
+  .ptx{font-size:11px;color:var(--mute);white-space:nowrap}
   button:disabled{opacity:.45;cursor:default}
   .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
   label{display:flex;gap:6px;align-items:center;cursor:pointer;margin:0;font-weight:400}
@@ -85,11 +101,7 @@
 
   <!-- ================= SINGLE ORDERS ================= -->
   <div id="soView" style="margin-top:10px">
-    <div class="row" style="justify-content:space-between">
-      <label title="How many ShipHero tabs work on orders at the same time">ShipHero speed
-        <select id="speed" style="font-weight:600"><option value="1">1×</option><option value="2">2×</option><option value="3">3×</option><option value="4">4×</option><option value="6">6×</option><option value="8">8×</option><option value="10">10×</option></select></label>
-      <span class="muted" id="rate" style="font-size:12px"></span>
-    </div>
+    <div class="sec"><h5>1 · Sheet &amp; client</h5>
     <div class="row" style="margin-top:8px;gap:6px"><span class="lbl" style="margin:0;width:64px">Sheet</span>
       <select id="sheetSel" style="flex:1;min-width:0;font-weight:600" title="Your saved Google Sheets"></select>
       <button id="sheetAdd" title="Add a Google Sheet link" style="padding:4px 9px">+ Add</button><button id="sheetDel" title="Remove this sheet from the list" style="padding:4px 8px">🗑</button></div>
@@ -106,6 +118,8 @@
     <div class="row" style="margin-top:8px;gap:6px"><span class="lbl" style="margin:0;width:64px">Client</span>
       <select id="cliMain" style="flex:1;min-width:0;font-weight:600" title="Whose orders these are — decides the box rules (⚙ Settings → Clients & box rules)"></select></div>
     <div class="hint" id="cliInfo" style="margin-top:3px"></div>
+    </div>
+    <div class="sec"><h5>2 · Rows to do</h5>
     <div class="row" style="margin-top:10px;justify-content:flex-start;gap:14px"><span class="lbl">Columns</span>
       <label style="font-size:12px" title="Off = the bot finds Order Id / Order Number / Status by their headings. On = it uses the letters you type."><input type="checkbox" id="soManual"> Set them myself</label></div>
     <div class="cols" style="margin-top:4px">
@@ -119,9 +133,16 @@
     <div class="hint" id="rangeHint" style="margin-top:3px"></div>
     <div class="row" style="margin-top:6px;justify-content:flex-start;gap:8px;position:relative">
       <label style="font-size:12px" title="When a run starts, the Order Number cells of the rows above are coloured with this colour, so everybody can see which rows are being worked on."><input type="checkbox" id="paintOn"> 🎨 Colour my rows</label>
-      <button type="button" id="paintBtn" title="Fill colour" style="padding:2px 6px;display:flex;align-items:center;gap:5px"><span style="font-size:13px">&#9650;</span><span id="paintSwatch" style="width:16px;height:16px;border-radius:3px;border:1px solid rgba(128,128,128,.7);display:inline-block"></span></button>
+      <button type="button" id="paintBtn" title="Fill colour" style="padding:2px 6px;display:flex;align-items:center;gap:5px"><span style="font-size:13px">&#9662;</span><span id="paintSwatch" style="width:16px;height:16px;border-radius:3px;border:1px solid rgba(128,128,128,.7);display:inline-block"></span></button>
       <input type="hidden" id="paintCol" value="#fbbc04">
       <div id="paintPop" class="hide" style="position:absolute;top:100%;left:0;z-index:50;margin-top:4px;background:var(--card);border:1px solid var(--bd,#888);border-radius:8px;padding:10px;box-shadow:0 4px 18px rgba(0,0,0,.45)"></div>
+    </div>
+    </div>
+    <div class="sec"><h5>3 · Options</h5>
+    <div class="row" style="justify-content:space-between;margin-bottom:2px">
+      <label title="How many ShipHero tabs work on orders at the same time">ShipHero speed
+        <select id="speed" style="font-weight:600"><option value="1">1×</option><option value="2">2×</option><option value="3">3×</option><option value="4">4×</option><option value="6">6×</option><option value="8">8×</option><option value="10">10×</option></select></label>
+      <span class="muted" id="rate" style="font-size:12px"></span>
     </div>
     <div class="row" style="margin-top:8px;gap:6px"><span class="lbl" style="margin:0;width:64px">Check</span>
       <select id="checkSel" style="flex:1;min-width:0" title="Which rows to do, by what their Status says"><option value="all">All rows (Completed / Already Fulfilled are skipped)</option><option value="blank">Only blank Status</option></select>
@@ -129,11 +150,15 @@
     <label class="hide" style="margin-top:8px;font-size:12px" title="Rows whose Status already says Completed are not opened again"><input type="checkbox" id="skipDone"> Skip rows already “Completed” / “Already Fulfilled”</label>
     <label style="margin-top:4px;font-size:12px" title="The bot's ShipHero tabs open in a separate Chrome window, so you can keep working in yours. Don't close it while the bot runs."><input type="checkbox" id="ownWin"> Bot tabs in their own window</label>
     <label style="margin-top:4px;font-size:12px" title="Tick = ▶ Start only does the rows that have an error in Status (a red ShipHero message or Error (…)). Rows that are Completed, Already Fulfilled or blank are left alone."><input type="checkbox" id="errRun"> ⚠ Error run — only rows with an error in Status</label>
-    <div class="row" style="margin-top:10px">
+    </div>
+    <div class="actbar">
+    <div class="row" style="gap:6px">
       <button class="p" id="soStart">▶ Start</button><button id="soPause">⏸ Pause</button><button id="soStop">■ Stop</button><button id="soRetry" class="hide" title="Run again only for the orders that failed in the last run">↻ Retry failed</button>
       <button id="soFresh" title="Forget the unfinished run and read the sheet again">↺ From the start</button>
     </div>
     <div class="alert hide" id="soAlert"></div>
+      <div class="prog"><span class="pill" id="soPill">Ready</span><div class="bar"><i id="soBar"></i></div><span class="ptx" id="soProgTx"></span></div>
+    </div>
     <div class="stats">
       <div class="d"><b id="sOk">0</b><span>completed</span></div>
       <div class="f"><b id="sFail">0</b><span>failed</span></div>

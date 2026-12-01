@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Label Desk</title>
+  <link rel="icon" href="icons/icon32.png" />
+  <link rel="stylesheet" href="sidepanel.css" />
+</head>
+<body>
+  <header class="band">
+    <div class="brand">
+      <img class="mark" src="icons/mark96.png" alt="" />
+      <div>
+        <h1>Label Desk</h1>
+        <p>Batch labels · packing slips · cluster labels · merged packs</p>
+      </div>
+    </div>
+    <div class="pulse" id="pulse"><span class="dot"></span><span id="pulseText">Idle</span></div>
+  </header>
+
+  <main>
+    <!-- 1. Master file -->
+    <section class="panel">
+      <h2><span class="idx">01</span> Master sheet</h2>
+      <div class="drop" id="drop" tabindex="0" role="button" aria-label="Choose Excel file">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4m0 0L8 8m4-4l4 4M5 15v3a2 2 0 002 2h10a2 2 0 002-2v-3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <div>
+          <b id="dropTitle">Choose or drop the master Excel file</b>
+          <span id="fileInfo">Sheet 1: Batch ID · Sheet 2: Order ID, Order Number · "Cluster" tab: Order ID, Order Number</span>
+        </div>
+      </div>
+      <input id="fileInput" type="file" accept=".xlsx,.xls" hidden />
+      <div class="grid2" id="sheetPickers" hidden>
+        <label class="field">Batch IDs sheet <select id="sheet-labels"></select></label>
+        <label class="field">Orders sheet (packing slips) <select id="sheet-slips"></select></label>
+        <label class="field">Cluster sheet (cluster labels) <select id="sheet-cluster"></select></label>
+      </div>
+      <div id="sheetNotes" class="notes"></div>
+    </section>
+
+    <!-- 2. Setup -->
+    <section class="panel">
+      <h2><span class="idx">02</span> Setup</h2>
+      <div class="toggles">
+        <label class="tgl t-labels"><input id="runLabels" type="checkbox" /><span>Batch labels</span></label>
+        <label class="tgl t-slips"><input id="runSlips" type="checkbox" /><span>Packing slips</span></label>
+        <label class="tgl t-cluster"><input id="runCluster" type="checkbox" /><span>Cluster labels</span></label>
+        <label class="tgl t-merge"><input id="runMerge" type="checkbox" /><span>Merge per batch</span></label>
+      </div>
+      <label class="field">Main folder in Downloads <input id="rootFolder" type="text" /></label>
+      <div class="grid2">
+        <label class="field">Batch labels folder <input id="labelsFolder" type="text" /></label>
+        <label class="field">Packing slips folder <input id="slipsFolder" type="text" /></label>
+        <label class="field">Cluster labels folder <input id="clusterFolder" type="text" /></label>
+        <label class="field">Merged folder <input id="mergeFolder" type="text" /></label>
+      </div>
+      <div class="grid2">
+        <label class="field">Packing slip name
+          <select id="slipNaming">
+            <option value="id">Order ID-P.pdf</option>
+            <option value="number">Order Number-P.pdf</option>
+          </select>
+        </label>
+        <label class="field">Cluster label name
+          <select id="clusterNaming">
+            <option value="plain">Order Number-L.pdf (e.g. 4227141666-L.pdf)</option>
+            <option value="hash">#Order Number-L.pdf (e.g. #4227141666-L.pdf)</option>
+          </select>
+        </label>
+        <label class="field">Merged page order
+          <select id="mergeOrder">
+            <option value="labelsFirst">Label, then slips</option>
+            <option value="slipsFirst">Slips, then label</option>
+          </select>
+        </label>
+      </div>
+      <pre class="paths" id="pathPreview"></pre>
+      <label class="field">Batch tabs at the same time (batch labels)
+        <select id="batchTabs">
+          <option value="1">1 tab</option>
+          <option value="2">2 tabs (default)</option>
+          <option value="3">3 tabs</option>
+        </select>
+      </label>
+      <label class="field">Stuck batch limit (no progress &rarr; retried once at the end)
+        <select id="stallSec">
+          <option value="0">Off (wait forever)</option>
+          <option value="90">90 seconds</option>
+          <option value="120">2 minutes (default)</option>
+          <option value="180">3 minutes</option>
+          <option value="300">5 minutes</option>
+        </select>
+      </label>
+      <label class="field">Order tabs at the same time (packing slips + cluster labels)
+        <select id="orderTabs">
+          <option value="1">1 tab</option>
+          <option value="2">2 tabs (default)</option>
+          <option value="3">3 tabs</option>
+          <option value="4">4 tabs</option>
+        </select>
+      </label>
+      <label class="field">Each time you press Start
+        <select id="runMode">
+          <option value="fresh">Start fresh: clear old results in the sheet, process every row</option>
+          <option value="resume">Continue: keep old results, skip rows already done</option>
+        </select>
+      </label>
+      <label class="check"><input id="runVerify" type="checkbox" /> After merging, verify label items against the packing slip</label>
+      <label class="check"><input id="deleteOld" type="checkbox" /> On a fresh run, delete the old label, packing slip, cluster and merged PDFs first</label>
+      <label class="check"><input id="closeTabs" type="checkbox" /> Close the tabs it opened when everything has finished</label>
+      <details class="more">
+        <summary>Page URLs, limits and storage</summary>
+        <label class="check"><input id="directBatch" type="checkbox" /> Open batches directly by URL (faster; search is used if it fails)</label>
+        <label class="field">Batch page URL ({id} is replaced by the Batch ID) <input id="batchUrl" type="text" /></label>
+        <label class="field">Bulk Ship Batches page URL (used for search) <input id="listUrl" type="text" /></label>
+        <label class="field">Order details URL (Order ID is added to the end) <input id="orderBaseUrl" type="text" /></label>
+        <div class="grid2">
+          <label class="field">Page load limit, min (0 = never) <input id="maxLoadMin" type="number" min="0" step="1" /></label>
+          <label class="field">Download start limit, min (0 = never) <input id="maxStartMin" type="number" min="0" step="1" /></label>
+        </div>
+        <p class="hint">Both limits default to 0, so it waits as long as it takes. Batches are never skipped because of their order count.</p>
+        <div class="storage">
+          <span id="storageInfo" class="hint">Stored PDFs waiting to merge: –</span>
+          <button id="clearStore" class="ghost sm">Clear stored PDFs</button>
+        </div>
+        <p class="hint" id="fileAccessHint"></p>
+      </details>
+    </section>
+
+    <!-- XPaths -->
+    <section class="panel">
+      <details id="xpCard">
+        <summary><h2 class="inline"><span class="idx">⌘</span> XPaths</h2> <span class="hint">edit when ShipHero changes a page</span></summary>
+        <p class="hint">One XPath per line, tried top to bottom. "Inside shipment" XPaths start with <code>./</code>. Use <b>Test on open tab</b> while a batch page or an order page is open to see what matches.</p>
+        <div id="xpFields"></div>
+        <div class="row">
+          <button id="xpSave" class="primary sm">Save XPaths</button>
+          <button id="xpTest" class="ghost sm">Test on open tab</button>
+          <button id="xpReset" class="ghost sm">Reset to defaults</button>
+        </div>
+        <div id="xpMsg" class="hint"></div>
+      </details>
+    </section>
+
+    <!-- 3. Run -->
+    <section class="panel">
+      <h2><span class="idx">03</span> Run</h2>
+      <div class="row">
+        <button id="startBtn" class="primary big" disabled>Start</button>
+        <button id="stopBtn" class="danger big" disabled>Stop all</button>
+      </div>
+      <div class="confirm" id="confirm" hidden>
+        <b>Ready to start?</b>
+        <ul id="confirmList"></ul>
+        <div class="row">
+          <button id="confirmGo" class="primary sm">Start now</button>
+          <button id="confirmCancel" class="ghost sm">Cancel</button>
+        </div>
+      </div>
+
+      <article class="ticket k-labels" id="job-labels">
+        <div class="t-head"><span class="t-title">Batch labels</span><span class="chip">Idle</span><span class="sp"></span>
+          <button class="ghost xs" id="reprintBtn" title="Download batch labels again with ShipHero's Re-print labels button (e.g. when label files were deleted)">Reprint</button>
+          <button class="ghost xs showtab" disabled>Tab</button><button class="ghost xs skip" disabled>Skip</button></div>
+        <div class="meter"><div class="fill"></div></div>
+        <div class="t-nums"><span class="n done">0</span><span class="of">/ <span class="total">0</span></span><span class="sp"></span><span class="ptext"></span></div>
+        <div class="now"></div>
+        <div class="combine" id="reprintForm" hidden>
+          <div class="hint">Opens each batch and clicks <b>Re-print labels</b> (or Print if it is still Ready to Print), then saves <code>&lt;BatchID&gt;-L.pdf</code> into the Batch Label folder. Nothing is deleted and other rows are not touched.</div>
+          <label class="check"><input type="radio" name="reprintWhich" value="missing" checked /> <span id="reprintMissingText">Batches whose label file is missing</span></label>
+          <label class="check"><input type="radio" name="reprintWhich" value="all" /> <span id="reprintAllText">All batches in the sheet</span></label>
+          <label class="check"><input type="radio" name="reprintWhich" value="ids" /> Only these Batch IDs</label>
+          <input id="reprintIds" type="text" spellcheck="false" placeholder="e.g. 8177538, 8177521" />
+          <div class="row">
+            <button class="primary sm" id="reprintGo">Start reprint</button>
+            <button class="ghost sm" id="reprintCancel">Cancel</button>
+          </div>
+        </div>
+      </article>
+
+      <article class="ticket k-slips" id="job-slips">
+        <div class="t-head"><span class="t-title">Packing slips</span><span class="chip">Idle</span><span class="sp"></span>
+          <button class="ghost xs" id="redlSlipsBtn" title="Download packing slips again (e.g. when the files are missing)">Re-download</button>
+          <button class="ghost xs showtab" disabled>Tab</button><button class="ghost xs skip" disabled>Skip</button></div>
+        <div class="meter"><div class="fill"></div></div>
+        <div class="t-nums"><span class="n done">0</span><span class="of">/ <span class="total">0</span></span><span class="sp"></span><span class="ptext"></span></div>
+        <div class="now"></div>
+        <div class="combine" id="redlForm" hidden>
+          <div class="hint">Opens each chosen order and downloads its document again from the first non-voided shipment. Nothing is deleted and other rows are not touched.</div>
+          <div class="toggles">
+            <label class="check"><input type="checkbox" id="redlSlips" /> <span id="redlSlipsText">Packing slips</span></label>
+            <label class="check"><input type="checkbox" id="redlCluster" /> <span id="redlClusterText">Cluster labels</span></label>
+          </div>
+          <label class="check"><input type="radio" name="redlWhich" value="missing" checked /> Only orders whose file is missing</label>
+          <label class="check"><input type="radio" name="redlWhich" value="all" /> All orders in the sheet</label>
+          <label class="check"><input type="radio" name="redlWhich" value="ids" /> Only these Order IDs or Order Numbers</label>
+          <input id="redlIds" type="text" spellcheck="false" placeholder="e.g. 928568560, 4227141666" />
+          <div class="row">
+            <button class="primary sm" id="redlGo">Start re-download</button>
+            <button class="ghost sm" id="redlCancel">Cancel</button>
+          </div>
+        </div>
+      </article>
+
+      <article class="ticket k-cluster" id="job-cluster">
+        <div class="t-head"><span class="t-title">Cluster labels</span><span class="chip">Idle</span><span class="sp"></span>
+          <button class="ghost xs" id="clInBtn" title="Paste Order IDs and download their cluster labels">By Order ID</button>
+          <button class="ghost xs" id="redlClusterBtn" title="Download cluster labels again (e.g. when the files are missing)">Re-download</button>
+          <button class="ghost xs" id="clusterMergeAll" title="Combine all cluster packs (Merged/Cluster Label) into one PDF">Merge all</button>
+          <button class="ghost xs showtab" disabled>Tab</button><button class="ghost xs skip" disabled>Skip</button></div>
+        <div class="meter"><div class="fill"></div></div>
+        <div class="t-nums"><span class="n done">0</span><span class="of">/ <span class="total">0</span></span><span class="sp"></span><span class="ptext"></span></div>
+        <div class="now"></div>
+        <div class="combine" id="clInForm" hidden>
+          <div class="hint">Paste one order per line: <b>Order ID</b>, then the <b>Order Number</b> (optional, used for the file name). Orders not in the Cluster tab are added to it, then their cluster labels are downloaded.</div>
+          <textarea id="clInIds" rows="5" spellcheck="false" placeholder="928568560 4227141666&#10;928568561, 4227141667"></textarea>
+          <label class="field">Save as
+            <select id="clInNaming">
+              <option value="plain">Order Number-L.pdf</option>
+              <option value="hash">#Order Number-L.pdf</option>
+            </select>
+          </label>
+          <label class="check"><input type="checkbox" id="clInSkip" checked /> Skip orders already downloaded (only get missing)</label>
+          <div class="row">
+            <button class="primary sm" id="clInGo">Download cluster labels</button>
+            <button class="ghost sm" id="clInCancel">Cancel</button>
+          </div>
+        </div>
+        <div class="combine" id="combineForm" hidden>
+          <div class="hint" id="combineInfo"></div>
+          <label class="field">Name for the combined PDF <input id="combineName" type="text" spellcheck="false" /></label>
+          <div class="row">
+            <button class="primary sm" id="combinePick" hidden>Choose folder…</button>
+            <button class="primary sm" id="combineGo">Combine</button>
+            <button class="ghost sm" id="combineCancel">Cancel</button>
+          </div>
+        </div>
+      </article>
+
+      <article class="ticket k-merge" id="job-merge">
+        <div class="t-head"><span class="t-title">Merged packs</span><span class="chip">Idle</span><span class="sp"></span>
+          <button class="ghost xs" id="verifyNow" title="Check each merged PDF: label item page vs packing slip items">Verify</button>
+          <button class="ghost xs" id="mergeFolderBtn" title="Choose the folder that holds the Batch Label and Packing Slip folders">Folder…</button>
+          <button class="ghost xs" id="remergeBtn" title="Merge chosen batches / cluster orders again, e.g. after adding missing label or packing slip files">Re-merge</button>
+          <button class="ghost xs" id="mergeNow" title="Read the Batch IDs from the sheet, find <BatchID>-L.pdf and <BatchID>-P.pdf in the folder, and merge them">Merge now</button></div>
+        <div class="meter"><div class="fill"></div></div>
+        <div class="t-nums"><span class="n done">0</span><span class="of">/ <span class="total">0</span></span><span class="sp"></span><span class="ptext"></span></div>
+        <div class="now"></div>
+        <div class="combine" id="remergeForm" hidden>
+          <div class="hint">Merges again from the files in the folder: label + packing slip(s). Use it after adding missing label or packing slip files. Only the chosen packs are merged; nothing else changes.</div>
+          <div class="toggles">
+            <label class="check"><input type="checkbox" id="remergeBatch" /> <span id="remergeBatchText">Batch packs</span></label>
+            <label class="check"><input type="checkbox" id="remergeCluster" /> <span id="remergeClusterText">Cluster packs</span></label>
+          </div>
+          <label class="check"><input type="radio" name="remergeWhich" value="ids" checked /> These Batch IDs (or cluster Order IDs / Numbers)</label>
+          <input id="remergeIds" type="text" spellcheck="false" placeholder="e.g. 8278140, 8278165" />
+          <label class="check"><input type="radio" name="remergeWhich" value="missing" /> Every pack whose merged PDF is missing</label>
+          <div class="row">
+            <button class="primary sm" id="remergeGo">Merge</button>
+            <button class="ghost sm" id="remergeCancel">Cancel</button>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <!-- Report -->
+    <section class="panel" id="reportCard" hidden>
+      <h2><span class="idx">≡</span> Report <span class="hint" id="reportWhen"></span></h2>
+      <div id="report"></div>
+      <div class="row">
+        <button id="openFolderBtn" class="ghost sm">Open downloads folder</button>
+        <button id="exportBtn" class="ghost sm" disabled>Download updated Excel</button>
+      </div>
+    </section>
+
+    <!-- Rows -->
+    <section class="panel">
+      <h2><span class="idx">#</span> Rows <span class="sp"></span>
+        <span class="seg">
+          <button class="segbtn active" data-view="labels">Batches <span id="cnt-labels"></span></button>
+          <button class="segbtn" data-view="slips">Orders <span id="cnt-slips"></span></button>
+          <button class="segbtn" data-view="cluster">Cluster <span id="cnt-cluster"></span></button>
+        </span>
+      </h2>
+      <div class="tablewrap">
+        <table>
+          <thead id="rowsHead"></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Log -->
+    <section class="panel">
+      <h2><span class="idx">›_</span> Log <span class="sp"></span><button id="clearLog" class="ghost xs">Clear</button></h2>
+      <div id="log"></div>
+    </section>
+  </main>
+
+  <script src="lib/xlsx.full.min.js"></script>
+  <script src="lib/pdf.min.js"></script>
+  <script src="verify.js"></script>
+  <script src="sidepanel.js"></script>
+</body>
+</html>

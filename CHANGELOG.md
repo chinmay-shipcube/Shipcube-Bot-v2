@@ -4,7 +4,9 @@ Every change bumps the version in `manifest.json`. The side panel shows the vers
 
 | Version | What changed |
 |---|---|
-| 2.9.12 | Friendlier panel: settings grouped in 3 cards (Sheet & client · Rows to do · Options); the ▶ Start / ⏸ Pause / ■ Stop bar stays pinned at the top while you scroll; a status pill (Ready / Running · N tabs / Paused / Done) and a progress bar (done / total · %). |
+| 3.0.2 | Kitsch 1–5 units box corrected to 12x6x4 Box (6–10 stays 10x9x4 Box). |
+| 3.0.1 | Kitsch box rules: 1–5 units = 12x6x4 Box, 6–10 = 10x9x4 Box (11–19 = 12x9x4 Box and 20+ = 13x10x8_BOX unchanged). Team setting updated. |
+| 3.0.0 | Friendlier panel: settings grouped in 3 cards (Sheet & client · Rows to do · Options); the ▶ Start / ⏸ Pause / ■ Stop bar stays pinned at the top while you scroll; a status pill (Ready / Running · N tabs / Paused / Done) and a progress bar (done / total · %). |
 | 2.9.11 | ▶ Start (and ▶ Generate all) are green, ■ Stop is red, so they are easy to find. |
 | 2.9.10 | Colour my rows: now a Google-Sheets-style colour palette (greys, vivid colours, light/dark shades, Standard, Custom, Reset) placed directly under the row selection. |
 | 2.9.9 | 🎨 Colour my rows: tick it, pick a colour (picker or quick swatches) and when a run starts the Order Number cells of the chosen rows are coloured, so the team can see who works where. Needs Sheet script v15 (without it the run just goes on and the log says so). |

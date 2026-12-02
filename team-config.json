@@ -1,5 +1,5 @@
 {
-  "configVersion": "2026-11-28 kitsch rules built in",
+  "configVersion": "2026-12-02 kitsch boxes 12x6x4",
   "webAppUrl": "https://script.google.com/macros/s/AKfycbzSulUZhKJZeji__D5IK7coRMq8EhnZMODicmdGQeel53qWM33lLNlFJkT3wu-Kzxhw/exec",
   "password": "shipcube",
   "speed": 4,
@@ -12,7 +12,7 @@
       "name": "Kitsch",
       "match": "kitsch",
       "rules": [
-        "3 = 6x6x6 Box",
+        "5 = 12x6x4 Box",
         "10 = 10x9x4 Box",
         "19 = 12x9x4 Box",
         "* = 13x10x8_BOX"

@@ -476,11 +476,12 @@ function skuErrOf(t) {                       // "We can't seem to allocate 50595
   const u = []; m.forEach((x) => { const k = x.replace(/^allocate\s+/i, ""); if (u.indexOf(k) < 0) u.push(k); });
   return "error sku - " + u.join(", ");
 }
-async function soResult(tabId, res) {
-  let wroteNow = false;
+async function soResult(tabId, res, row) {
+  let wroteNow = false, stale = false;
   await locked(async () => {
-    const s = await getSO(); if (!s || !s.active[tabId]) return;
+    const s = await getSO(); if (!s || !s.active[tabId]) { if (row != null) log(`Row ${row}: late result ignored (that tab has moved on)`, "muted"); stale = true; return; }
     const a = s.active[tabId], it = a.item;
+    if (row != null && String(it.row) !== String(row)) { log(`Row ${row}: late result from an older page ignored (the tab is on row ${it.row} now)`, "muted"); stale = true; return; }
     const tag = `Row ${it.row} ${it.order || it.id}`;
     s.durations = (s.durations || []).concat(Date.now() - a.at).slice(-40);
     if (Date.now() - a.at > 60000) log(`${tag}: slow — took ${Math.round((Date.now() - a.at) / 1000)} s (last step: ${a.stage || "start"})`, "warn");
@@ -494,6 +495,12 @@ async function soResult(tabId, res) {
       await setSO(s); return;
     }
     if (ful) res = { ok: true, already: true };
+    if (res.ok && res.already && it.clicked) {          // "No orders match" after the bot itself clicked Complete = the bot completed it
+      s.ok++; const cv = (await getCfg()).so.value || "Completed";
+      if (!s.dry) s.writes.push({ row: it.row, order: it.order, value: cv });
+      log(`${tag}: gone from Single Orders after the bot's Complete click → “${cv}”`, "ok");
+      await setSO(s); return;
+    }
     if (res.ok && res.already) {
       s.ok++; s.already = (s.already || 0) + 1;
       const av = (await getCfg()).so.alreadyValue || "Already Fulfilled";
@@ -518,6 +525,7 @@ async function soResult(tabId, res) {
     }
     await setSO(s);
   });
+  if (stale) return;                               // a late message must not move the tab on - it is busy with its current order
   if (wroteNow) soFlush(); else soFlushSoon(4000);
   await soAssign(tabId);
 }
@@ -588,7 +596,7 @@ chrome.alarms.onAlarm.addListener(async (a) => {
   if (soLeft(s) === 0) soCheckFinish();                   // safety net: nothing left, nothing working -> finish
   const now = Date.now();
   for (const [id, x] of Object.entries(s.active)) {
-    const noProgress = x.stage && now - (x.stageAt || x.at) > 150000;           // the page still answers but has been on the same step for 2.5 min
+    const noProgress = false;                       // (v3.1.5: no more reloading a page that still answers - the page hands the order back itself when it is stuck)
     if (!/^\d+$/.test(id) || (now - x.beat < 90000 && !noProgress)) continue;
     if (x.stage === "complete") {                       // Complete order was clicked: never reload (a reload shows "fulfilled"); give ShipHero up to 3 min, then check the order again
       if (now - (x.stageAt || x.at) < 180000) continue;
@@ -614,14 +622,14 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       const a = s && s.running && s.active[me];
       sendResponse({ ok: true, wait: !a && !!(s && s.running && (s.active && s.active["new"])), job: a ? { item: a.item, via: a.via, dry: s.dry, rules: (s.client || soClient(c)).rules || DEF_RULES, match: "" /* no client check: the sheet is already sorted by client */, client: (s.client || soClient(c)).name, value: c.so.value || "Completed", n: Object.keys(s.active).indexOf(String(me)) + 1, left: soLeft(s) } : null });
     } else if (msg.op === "beat") {
-      await locked(async () => { const s = await getSO(); if (s && s.active[me]) { s.active[me].beat = Date.now(); if (msg.stage) { if (s.active[me].stage !== msg.stage) s.active[me].stageAt = Date.now(); s.active[me].stage = msg.stage; if (msg.stage === "complete") s.active[me].item.clicked = true; } await setSO(s); } });
+      await locked(async () => { const s = await getSO(); if (s && s.active[me] && (msg.row == null || String(s.active[me].item.row) === String(msg.row))) { s.active[me].beat = Date.now(); if (msg.stage) { if (s.active[me].stage !== msg.stage) s.active[me].stageAt = Date.now(); s.active[me].stage = msg.stage; if (msg.stage === "complete") s.active[me].item.clicked = true; } await setSO(s); } });
       sendResponse({ ok: true });
     } else if (msg.op === "via") {
       await locked(async () => { const s = await getSO(); if (s && s.active[me]) { s.active[me].via = msg.via; s.active[me].beat = Date.now(); await setSO(s); } });
       sendResponse({ ok: true });
     } else if (msg.op === "result") {
       sendResponse({ ok: true });
-      soResult(me, msg.res || {});
+      soResult(me, msg.res || {}, msg.row);
     }
   })();
   return true;

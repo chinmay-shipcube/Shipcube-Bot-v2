@@ -24,7 +24,7 @@
   const SECTION_TITLE = "decide how each individual order will be packed";
   // =============================================================
 
-  const VERSION = "3.1.4";
+  const VERSION = "3.1.5";
   const LS_AUTO = "shipcubeBot.auto";
   const LS_ROWS = "shipcubeBot.rows";
   const ROW_CHOICES = ["auto", "off", "25", "50", "75", "100", "250", "500", "1000"];
@@ -2492,7 +2492,7 @@
   //  search order -> open it -> click every item on the left (moves it into the package)
   //  -> box by total qty -> Complete order -> the background writes "Completed" in the sheet
   // =====================================================================================
-  let soMode = false, soSent = false, soChipEl = null;
+  let soMode = false, soSent = false, soChipEl = null, soRow = null;
   const soKey = (s) => String(s == null ? "" : s).replace(/\s+/g, "").replace(/^#+/, "").toUpperCase();
   // what to type in ShipHero's search: 577… marketplace numbers have no "#", our own numbers exactly ONE "#"
   function searchTerm(order) {
@@ -2520,9 +2520,9 @@
     clearTimeout(soStageT);
     if (soSent) return; soSent = true;
     soChip(res.ok ? (res.already ? "already fulfilled ✓" : res.dry ? `dry run ok — ${res.box}` : `completed ✓ ${res.box}`) : `✗ ${res.msg}`, !res.ok);
-    await rtCall({ type: "so", op: "result", res });
+    await rtCall({ type: "so", op: "result", res, row: soRow });
   }
-  const soStage = (stage, text) => { soCurStage = stage; soTick(); soChip(text || stage); rtCall({ type: "so", op: "beat", stage }); };
+  const soStage = (stage, text) => { soCurStage = stage; soTick(); soChip(text || stage); rtCall({ type: "so", op: "beat", stage, row: soRow }); };
 
   async function soBoot() {
     if (!/(^|\.)shipping\.shiphero\.com$/.test(location.hostname)) return;
@@ -2530,12 +2530,12 @@
     for (let i = 0; i < 20 && (!r || !r.ok || (!r.job && r.wait)); i++) { await new Promise((x) => setTimeout(x, 1000)); r = await rtCall({ type: "so", op: "job" }, 8000); }     // no answer yet / the bot is still registering this new tab: keep asking (the tab used to give up here and sit idle on the page)     // the extension was busy for a moment: ask again instead of giving up (the tab used to sit there until the 90 s watchdog)
     if (r && r.ok && !r.job && /^\/orders\/(ship\/)?$/.test(location.pathname)) { await new Promise((x) => setTimeout(x, 1500)); r = await rtCall({ type: "so", op: "job" }, 8000); }   // a brand-new bot tab: its job may land a moment later
     if (!r || !r.ok || !r.job) return;
-    soMode = true;
+    soMode = true; soRow = r.job.item.row;           // every message to the extension says which row it is about: a late message from an older page is ignored
     if (panel) panel.style.display = "none";
     const job = r.job, it = job.item;
     soChip(`tab ${job.n || "?"} · row ${it.row} · ${it.order || it.id}`);
     let hbOn = true;
-    (async () => { while (hbOn) { await sleep(10000); if (hbOn) rtCall({ type: "so", op: "beat" }); } })();       // heartbeat on the extension's clock - a hidden tab's own timers are slowed down by Chrome
+    (async () => { while (hbOn) { await sleep(10000); if (hbOn) rtCall({ type: "so", op: "beat", row: soRow }); } })();       // heartbeat on the extension's clock - a hidden tab's own timers are slowed down by Chrome
     soTick();
     try {
       if (/\/orders\/ship\//.test(location.pathname)) await soPack(job);
@@ -2831,6 +2831,7 @@
       const sig = s.left.length + "|" + s.rightUnits + "|" + s.right.length;
       const target = s.left[0].parentElement || s.left[0];
       target.scrollIntoView({ block: "center" });
+      if (soSent) return;
       realClick(target); clicks++; soTick();
       const moved = await waitFor(() => { const n = soSides(); return (n.left.length + "|" + n.rightUnits + "|" + n.right.length) !== sig; }, 3000, 150);
       if (!moved) { if (++stuck >= 3) return soDone({ ok: false, msg: "clicking the item on the left didn't move it into the package" }); }
@@ -2872,6 +2873,7 @@
     const bn0 = errBanner(); if (bn0) { closeBanner(bn0); await sleep(300); }       // an old red banner must not be mistaken for a new one
     const errBefore = popupText(ERR), okBefore = popupText(OKT), dlgBefore = openDialog();
     const leaf = [...btn.querySelectorAll("span, div")].find((x) => x.childElementCount === 0 && /complete order/i.test(x.textContent || "")) || btn;
+    if (soSent) return;                                  // the order was already handed back (stuck guard): never click Complete late
     leaf.click();
     const out = await waitFor(() => {
       if (errBanner()) return "banner:";

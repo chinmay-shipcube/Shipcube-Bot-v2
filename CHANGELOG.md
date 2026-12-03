@@ -4,6 +4,8 @@ Every change bumps the version in `manifest.json`. The side panel shows the vers
 
 | Version | What changed |
 |---|---|
+| 3.1.1 | Kitsch boxes with ShipHero's exact names: 1–5 = 12X6X4, 6–10 = 10x9x4 Box, 11–18 = 12x9x4 Box, 19+ = 13x10x8_BOX (shampoo/conditioner/brush 1–3 also 12X6X4). |
+| 3.1.0 | SKU list: every SKU error is also added to one shared SKU list in the Status column (below the last row: one empty row, a bold "SKU" heading, then the SKUs). All PCs add to it at the same time without overwriting; a SKU already in the list is not added again. The Status cell itself keeps "error sku - …". Needs Sheet script v16. Faster box choosing: when the box is not in ShipHero's list the bot gives up after ~5 s instead of ~25 s, and a size written in another order (12x6x4 / 12x4x6) is recognised. |
 | 3.0.2 | Kitsch 1–5 units box corrected to 12x6x4 Box (6–10 stays 10x9x4 Box). |
 | 3.0.1 | Kitsch box rules: 1–5 units = 12x6x4 Box, 6–10 = 10x9x4 Box (11–19 = 12x9x4 Box and 20+ = 13x10x8_BOX unchanged). Team setting updated. |
 | 3.0.0 | Friendlier panel: settings grouped in 3 cards (Sheet & client · Rows to do · Options); the ▶ Start / ⏸ Pause / ■ Stop bar stays pinned at the top while you scroll; a status pill (Ready / Running · N tabs / Paused / Done) and a progress bar (done / total · %). |

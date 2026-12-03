@@ -483,6 +483,17 @@ async function soResult(tabId, res) {
     const a = s.active[tabId], it = a.item;
     const tag = `Row ${it.row} ${it.order || it.id}`;
     s.durations = (s.durations || []).concat(Date.now() - a.at).slice(-40);
+    if (Date.now() - a.at > 60000) log(`${tag}: slow — took ${Math.round((Date.now() - a.at) / 1000)} s (last step: ${a.stage || "start"})`, "warn");
+    // ShipHero says the order is fulfilled / has no Complete button: if the bot already clicked Complete on it, that IS our completion
+    const ful = !res.ok && (/order is (already )?fulfill?ed|already (been )?fulfill?ed|has been fulfill?ed/i.test(`${res.msg || ""} ${res.detail || ""}`)
+      || (it.clicked && /no Complete order button|already shipped/i.test(res.msg || "")));
+    if (ful && it.clicked) {
+      s.ok++; const cv = (await getCfg()).so.value || "Completed";
+      if (!s.dry) s.writes.push({ row: it.row, order: it.order, value: cv });
+      log(`${tag}: ShipHero shows it fulfilled after the bot's Complete click → “${cv}”`, "ok");
+      await setSO(s); return;
+    }
+    if (ful) res = { ok: true, already: true };
     if (res.ok && res.already) {
       s.ok++; s.already = (s.already || 0) + 1;
       const av = (await getCfg()).so.alreadyValue || "Already Fulfilled";
@@ -493,12 +504,12 @@ async function soResult(tabId, res) {
       s.ok++; s.writes.push({ row: it.row, order: it.order, value: (res.value || "Completed") });
       log(`${tag}: completed ✓ — ${res.qty} unit(s) → ${res.box}${res.why ? ` (“${res.why}” rule)` : ""}`, "ok"); wroteNow = s.writes.length >= 15;
     } else if (/locked by another user/i.test(res.msg || "") && (it.lock || 0) < 3) {        // somebody else has the order open: try again later (up to 3 times, 45 s apart)
-      it.lock = (it.lock || 0) + 1; it.notBefore = Date.now() + 45000; s.retry.push(it);
-      log(`${tag}: locked by another user — will try again later (${it.lock}/3)`, "warn");
+      it.lock = (it.lock || 0) + 1; it.notBefore = Date.now() + 20000; it.now = true; s.retry.unshift(it);       // the same tab tries this order again after 20 s (not at the end of the run)
+      log(`${tag}: locked by another user — trying again in 20 s (${it.lock}/3)`, "warn");
     } else if (res.search && it.id && !it.searched) {         // the direct link didn't open it: search for it instead
       it.searched = true; it.now = true; s.retry.unshift(it); log(`${tag}: ${res.msg} — trying the Single Orders search`, "muted");
     } else if (res.retry && !it.tries) {
-      it.tries = 1; s.retry.push(it); log(`${tag}: ${res.msg} — will try again at the end`, "warn");
+      it.tries = 1; it.now = true; s.retry.unshift(it); log(`${tag}: ${res.msg} — trying it again right away`, "warn");
     } else {
       { const sk = skuErrOf(res.detail || res.msg); if (sk) { res.msg = sk; if (res.detail) res.detail = sk; } }   // "We can't seem to allocate 505954" → "error sku - 505954"
       s.fail++; s.failed.push({ row: it.row, order: it.order, msg: res.msg, item: Object.assign({}, it, { tries: 0, searched: false, now: false }) }); log(`${tag}: ✗ ${res.msg}${s.dry ? " (test run — nothing written)" : " — not completed in ShipHero, written in the sheet (red)"}`, "bad");
@@ -530,7 +541,7 @@ async function soFlush(force) {
       if (r.ok) {
         s2.writes = s2.writes.slice(batch.length); s2.written += r.written || 0; s2.wfail = 0; s2.werr = ""; s2.wstuck = false;
         const nOk = batch.filter((w) => w.value === (so.value || "Completed")).length, nAl = batch.filter((w) => w.value === (so.alreadyValue || "Already Fulfilled")).length, nErr = batch.length - nOk - nAl;
-        log(`Sheet ✓ ${r.written} row(s) written (${nOk} “${so.value || "Completed"}”${nAl ? `, ${nAl} “${so.alreadyValue || "Already Fulfilled"}”` : ""}${nErr ? `, ${nErr} error${nErr > 1 ? "s" : ""} (red)` : ""})${r.skus ? ` · ${r.skus} new SKU(s) added to the SKU list` : ""}${r.moved && r.moved.length ? ` (moved rows found: ${r.moved.join(", ")})` : ""}`, "ok");
+        log(`Sheet ✓ ${r.written} row(s) written (${nOk} “${so.value || "Completed"}”${nAl ? `, ${nAl} “${so.alreadyValue || "Already Fulfilled"}”` : ""}${nErr ? `, ${nErr} error${nErr > 1 ? "s" : ""} (red)` : ""})${r.skus ? ` · ${r.skus} new SKU(s) added to the SKU list` : ""}${batch.some((w) => /^error sku\b/i.test(w.value)) && r.skus === undefined ? " · ⚠ the SKU list needs Sheet script v16 (paste the new script and deploy a New version)" : ""}${r.moved && r.moved.length ? ` (moved rows found: ${r.moved.join(", ")})` : ""}`, "ok");
         if (r.missing && r.missing.length) log(`Sheet: order(s) not found in the column any more: ${r.missing.join(", ")}`, "warn");
       } else {
         s2.wlast = Date.now(); s2.wfail = (s2.wfail || 0) + 1; s2.werr = String(r.error || "no answer").slice(0, 120);
@@ -577,10 +588,15 @@ chrome.alarms.onAlarm.addListener(async (a) => {
   if (soLeft(s) === 0) soCheckFinish();                   // safety net: nothing left, nothing working -> finish
   const now = Date.now();
   for (const [id, x] of Object.entries(s.active)) {
-    if (!/^\d+$/.test(id) || now - x.beat < 90000) continue;
+    const noProgress = x.stage && now - (x.stageAt || x.at) > 150000;           // the page still answers but has been on the same step for 2.5 min
+    if (!/^\d+$/.test(id) || (now - x.beat < 90000 && !noProgress)) continue;
+    if (x.stage === "complete") {                       // Complete order was clicked: never reload (a reload shows "fulfilled"); give ShipHero up to 3 min, then check the order again
+      if (now - (x.stageAt || x.at) < 180000) continue;
+      soResult(+id, { ok: false, retry: true, msg: "no answer after Complete order" }); continue;
+    }
     if (x.reloads < 2) {
-      await locked(async () => { const s2 = await getSO(); if (s2.active[id]) { s2.active[id].reloads++; s2.active[id].beat = Date.now(); s2.active[id].via = x.via; } await setSO(s2); });
-      log(`Row ${x.item.row}: page quiet for 90 s — reloading it`, "warn");
+      await locked(async () => { const s2 = await getSO(); if (s2.active[id]) { s2.active[id].reloads++; s2.active[id].beat = Date.now(); s2.active[id].stageAt = Date.now(); s2.active[id].via = x.via; } await setSO(s2); });
+      log(`Row ${x.item.row}: ${noProgress ? `stuck at “${x.stage}” for 2.5 min` : "page quiet for 90 s"} — reloading it`, "warn");
       chrome.tabs.update(+id, { url: soUrl(x.item, x.via) }).catch(() => soTabGone(+id));
     } else {
       soResult(+id, { ok: false, retry: true, msg: "page stuck (reloaded twice)" });
@@ -596,9 +612,9 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (msg.op === "job") {
       const s = await getSO(); const c = await getCfg();
       const a = s && s.running && s.active[me];
-      sendResponse({ ok: true, job: a ? { item: a.item, via: a.via, dry: s.dry, rules: (s.client || soClient(c)).rules || DEF_RULES, match: "" /* no client check: the sheet is already sorted by client */, client: (s.client || soClient(c)).name, value: c.so.value || "Completed", n: Object.keys(s.active).indexOf(String(me)) + 1, left: soLeft(s) } : null });
+      sendResponse({ ok: true, wait: !a && !!(s && s.running && (s.active && s.active["new"])), job: a ? { item: a.item, via: a.via, dry: s.dry, rules: (s.client || soClient(c)).rules || DEF_RULES, match: "" /* no client check: the sheet is already sorted by client */, client: (s.client || soClient(c)).name, value: c.so.value || "Completed", n: Object.keys(s.active).indexOf(String(me)) + 1, left: soLeft(s) } : null });
     } else if (msg.op === "beat") {
-      await locked(async () => { const s = await getSO(); if (s && s.active[me]) { s.active[me].beat = Date.now(); if (msg.stage) s.active[me].stage = msg.stage; await setSO(s); } });
+      await locked(async () => { const s = await getSO(); if (s && s.active[me]) { s.active[me].beat = Date.now(); if (msg.stage) { if (s.active[me].stage !== msg.stage) s.active[me].stageAt = Date.now(); s.active[me].stage = msg.stage; if (msg.stage === "complete") s.active[me].item.clicked = true; } await setSO(s); } });
       sendResponse({ ok: true });
     } else if (msg.op === "via") {
       await locked(async () => { const s = await getSO(); if (s && s.active[me]) { s.active[me].via = msg.via; s.active[me].beat = Date.now(); await setSO(s); } });

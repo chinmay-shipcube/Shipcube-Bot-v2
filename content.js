@@ -24,7 +24,7 @@
   const SECTION_TITLE = "decide how each individual order will be packed";
   // =============================================================
 
-  const VERSION = "3.1.1";
+  const VERSION = "3.1.4";
   const LS_AUTO = "shipcubeBot.auto";
   const LS_ROWS = "shipcubeBot.rows";
   const ROW_CHOICES = ["auto", "off", "25", "50", "75", "100", "250", "500", "1000"];
@@ -2513,30 +2513,37 @@
     soChipEl.textContent = "ShipCube · " + text;
     console.log("[ShipCube Single Orders]", text);
   }
+  let soStageT = null, soCurStage = "";
+  const soStuck = () => soDone({ ok: false, retry: true, msg: `stuck at “${soCurStage || "start"}” — no progress for 90 s` });     // the page hung: hand the order back so the tab goes on
+  const soTick = () => { clearTimeout(soStageT); soStageT = setTimeout(soStuck, 90000); };
   async function soDone(res) {
+    clearTimeout(soStageT);
     if (soSent) return; soSent = true;
     soChip(res.ok ? (res.already ? "already fulfilled ✓" : res.dry ? `dry run ok — ${res.box}` : `completed ✓ ${res.box}`) : `✗ ${res.msg}`, !res.ok);
     await rtCall({ type: "so", op: "result", res });
   }
-  const soStage = (stage, text) => { soChip(text || stage); rtCall({ type: "so", op: "beat", stage }); };
+  const soStage = (stage, text) => { soCurStage = stage; soTick(); soChip(text || stage); rtCall({ type: "so", op: "beat", stage }); };
 
   async function soBoot() {
     if (!/(^|\.)shipping\.shiphero\.com$/.test(location.hostname)) return;
     let r = await rtCall({ type: "so", op: "job" }, 8000);
+    for (let i = 0; i < 20 && (!r || !r.ok || (!r.job && r.wait)); i++) { await new Promise((x) => setTimeout(x, 1000)); r = await rtCall({ type: "so", op: "job" }, 8000); }     // no answer yet / the bot is still registering this new tab: keep asking (the tab used to give up here and sit idle on the page)     // the extension was busy for a moment: ask again instead of giving up (the tab used to sit there until the 90 s watchdog)
     if (r && r.ok && !r.job && /^\/orders\/(ship\/)?$/.test(location.pathname)) { await new Promise((x) => setTimeout(x, 1500)); r = await rtCall({ type: "so", op: "job" }, 8000); }   // a brand-new bot tab: its job may land a moment later
     if (!r || !r.ok || !r.job) return;
     soMode = true;
     if (panel) panel.style.display = "none";
     const job = r.job, it = job.item;
     soChip(`tab ${job.n || "?"} · row ${it.row} · ${it.order || it.id}`);
-    const hb = setInterval(() => rtCall({ type: "so", op: "beat" }), 10000);
+    let hbOn = true;
+    (async () => { while (hbOn) { await sleep(10000); if (hbOn) rtCall({ type: "so", op: "beat" }); } })();       // heartbeat on the extension's clock - a hidden tab's own timers are slowed down by Chrome
+    soTick();
     try {
       if (/\/orders\/ship\//.test(location.pathname)) await soPack(job);
       else if (/^\/orders\/?$/.test(location.pathname)) await soSearch(job);
       else { location.href = "https://shipping.shiphero.com/orders/"; return; }
     } catch (e) {
       await soDone({ ok: false, retry: true, msg: "bot error: " + (e && e.message) });
-    } finally { clearInterval(hb); }
+    } finally { hbOn = false; }
   }
 
   // 1) Single Orders page: type the order number in the search box, click the order
@@ -2746,6 +2753,7 @@
   async function chooseBox(box) {
     let seen = [];
     for (let attempt = 0; attempt < 10; attempt++) {
+      soTick();
       const bc = boxControl();
       if (!bc) { await sleep(600); continue; }
       if (sameBox(boxShown(bc), box)) return { ok: true };
@@ -2823,7 +2831,7 @@
       const sig = s.left.length + "|" + s.rightUnits + "|" + s.right.length;
       const target = s.left[0].parentElement || s.left[0];
       target.scrollIntoView({ block: "center" });
-      realClick(target); clicks++;
+      realClick(target); clicks++; soTick();
       const moved = await waitFor(() => { const n = soSides(); return (n.left.length + "|" + n.rightUnits + "|" + n.right.length) !== sig; }, 3000, 150);
       if (!moved) { if (++stuck >= 3) return soDone({ ok: false, msg: "clicking the item on the left didn't move it into the package" }); }
       else stuck = 0;

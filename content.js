@@ -24,7 +24,7 @@
   const SECTION_TITLE = "decide how each individual order will be packed";
   // =============================================================
 
-  const VERSION = "3.2.0";
+  const VERSION = "3.0.0";
   const LS_AUTO = "shipcubeBot.auto";
   const LS_ROWS = "shipcubeBot.rows";
   const ROW_CHOICES = ["auto", "off", "25", "50", "75", "100", "250", "500", "1000"];
@@ -54,7 +54,6 @@
     const m = (s || "").match(/(\d+(?:\.\d+)?)\s*x\s*(\d+(?:\.\d+)?)\s*x\s*(\d+(?:\.\d+)?)/i);
     return m ? `${+m[1]}x${+m[2]}x${+m[3]}` : null;
   };
-  const dimsAny = (s) => { const d = dims(s); return d ? d.split("x").map(Number).sort((a, b) => a - b).join("x") : null; };   // 12x6x4 = 12x4x6 = 6x4x12
   const leafs = (root) =>
     [...root.querySelectorAll("*")].filter((el) => visible(el) && ![...el.children].some((c) => visible(c) && own(c)));
 
@@ -471,8 +470,7 @@
       hit.sort((a, b) => own(a).length - own(b).length);
       return hit[0] || null;
     }
-    let same = options.filter((o) => dims(own(o)) === td);
-    if (!same.length) same = options.filter((o) => dimsAny(own(o)) === dimsAny(target));      // same size written in another order (12x6x4 / 12x4x6)
+    const same = options.filter((o) => dims(own(o)) === td);
     if (!same.length) return null;
     // prefer plain "<size> box" over variants like "_CH_Box" / "Custom Box"
     same.sort((a, b) => own(a).length - own(b).length);
@@ -1474,7 +1472,7 @@
   // ---------------- companies & box rules (editable, saved in this browser) ----------------
   const LS_COMPANIES = "shipcubeBot.companies";
   const DEFAULT_COMPANIES = [
-    { name: "Kitsch", match: "kitsch", rules: [ { max: 5, box: "12X6X4" }, { max: 10, box: "10x9x4 Box" }, { max: 18, box: "12x9x4 Box" }, { max: null, box: "13x10x8_BOX" } ] },
+    { name: "Kitsch", match: "kitsch", rules: [ { max: 3, box: "6x6x6 Box" }, { max: 11, box: "10x9x4" }, { max: null, box: "12x9x4 Box" } ] },
   ];
   const LS_SEED_DRM = "shipcubeBot.seedDRM";
   const DRM_COMPANY = {"name": "DRMTLGY", "match": "drmtlgy", "onlyPick": true, "rules": [], "products": [{"name": "Universal Tinted Moisturizer SPF 46", "qty": "1", "box": "6x4x3"}, {"name": "Universal Tinted Moisturizer SPF 46", "qty": "2", "box": "9.5x7.5x4"}, {"name": "Needle-less® Serum", "qty": "1", "box": "6x4x3"}, {"name": "Needle-less® Growth Factor Serum", "qty": "1", "box": "6x4x3"}, {"name": "Needle-less® Growth Factor Serum", "qty": "2", "box": "6x4x3"}, {"name": "L.A. Refining Serum", "qty": "1", "box": "Large bubble mailer"}, {"name": "Matte Universal Tinted Moisturizer SPF 46", "qty": "1", "box": "Large bubble mailer"}, {"name": "Pumpkin Enzyme Mask", "qty": "1", "box": "Large bubble mailer"}, {"name": "Peptide Night Cream", "qty": "1", "box": "Small bubble mailer"}, {"name": "Brightening Eye Masks", "qty": "1", "box": "6x4x3"}, {"name": "Luminous Eye Corrector SPF 41 - Fair", "qty": "1", "box": "Small bubble mailer"}, {"name": "Luminous Eye Corrector SPF 41 - Medium", "qty": "1", "box": "Small bubble mailer"}, {"name": "Makeup Minimalist Duo - Medium", "qty": "1", "box": "6x4x3"}, {"name": "Makeup Minimalist Duo - Fair", "qty": "1", "box": "6x4x3"}, {"name": "Vitamin C E + F", "qty": "1", "box": "6x4x3"}, {"name": "TINGL® Exfoliating Pads", "qty": "1", "box": "Large bubble mailer"}, {"name": "Microdermabrasion Scrub", "qty": "1", "box": "Small bubble mailer"}, {"name": "Microdermabrasion Scrub", "qty": "2", "box": "Large bubble mailer"}, {"name": "Advanced Eye Cream", "qty": "1", "box": "Small bubble mailer"}, {"name": "Advanced Eye Cream", "qty": "2", "box": "Large bubble mailer"}, {"name": "Advanced Eye Cream", "qty": "3", "box": "6x4x3"}, {"name": "Essential Cleanser", "qty": "1 to 2", "box": "9.5x7.5x4"}, {"name": "Physical Tinted Moisturizer SPF44", "qty": "1", "box": "Large bubble mailer"}, {"name": "Physical Tinted Moisturizer SPF44", "qty": "2 more", "box": "6x4x3"}, {"name": "Luminous Eye Corrector SPF 41 - Tan", "qty": "1", "box": "Small bubble mailer"}, {"name": "Pre-Cleansing Oil Mini", "qty": "1", "box": "Small bubble mailer"}, {"name": "Pre-Cleansing Oil Mini", "qty": "2 more", "box": "6x4x3"}, {"name": "HPR Eye Cream", "qty": "1", "box": "Large bubble mailer"}, {"name": "SPF 25 Lip Balm", "qty": "1", "box": "Small bubble mailer"}, {"name": "Hydration Booster", "qty": "1 to 2", "box": "Large bubble mailer"}, {"name": "Retinol Body Lotion", "qty": "1", "box": "6x4x3"}, {"name": "Concentrated", "qty": "1", "box": "Large bubble mailer"}, {"name": "Soothe + Recovery Cream", "qty": "1", "box": "Large bubble mailer"}, {"name": "Vitamin C5 - Large Bag", "qty": "1", "box": "Large bubble mailer"}, {"name": "The Best Sellers Bundle Set", "qty": "1", "box": "9.5x7.5x4"}, {"name": "Neutralizing Toner", "qty": "1", "box": "9.5x7.5x4"}, {"name": "Lip Silk SPF 40 Soft", "qty": "1", "box": "Small bubble mailer"}, {"name": "Advanced Neck Cream", "qty": "1", "box": "Large bubble mailer"}, {"name": "Neutralizing Toner", "qty": "1", "box": "9.5x7.5x4"}, {"name": "24 Hour Acne Serum", "qty": "1", "box": "Small bubble mailer"}, {"name": "C Balm", "qty": "1", "box": "Small bubble mailer"}, {"name": "Broad Spectrum SPF 45", "qty": "1", "box": "Large bubble mailer"}, {"name": "Glow Booster Duo", "qty": "1", "box": "9.5x7.5x4"}, {"name": "Water Crème Moisturizer", "qty": "1", "box": "Small bubble mailer"}, {"name": "Gentle Acne Cleanser", "qty": "1", "box": "9.5x7.5x4"}, {"name": "Comprehensive Acne System", "qty": "1", "box": "9.5x7.5x4"}, {"name": "Retinol Complex 0.5%", "qty": "1", "box": "Small bubble mailer"}, {"name": "BHA Toner", "qty": "1", "box": "9.5x7.5x4"}, {"name": "Makeup Primer No. 1", "qty": "1", "box": "Small bubble mailer"}, {"name": "Hydra-Fader", "qty": "1", "box": "Large bubble mailer"}, {"name": "Barrier Repair Mask", "qty": "1", "box": "6x4x3"}, {"name": "Day Dream", "qty": "1", "box": "6x4x3"}, {"name": "Advanced Retexturizer", "qty": "1", "box": "Small bubble mailer"}, {"name": "Shower Oil", "qty": "1", "box": "9.5x7.5x4"}, {"name": "FacialRX™ Brightening Moisturizer", "qty": "1", "box": "6x4x3"}], "ladder": ["small bubble mailer", "large bubble mailer", "6x4x3", "9.5x7.5x4", "11x9x3", "11x9x4"], "fallback": "6x6x6 Box", "alias": {}};
@@ -2492,7 +2490,7 @@
   //  search order -> open it -> click every item on the left (moves it into the package)
   //  -> box by total qty -> Complete order -> the background writes "Completed" in the sheet
   // =====================================================================================
-  let soMode = false, soSent = false, soChipEl = null, soRow = null;
+  let soMode = false, soSent = false, soChipEl = null;
   const soKey = (s) => String(s == null ? "" : s).replace(/\s+/g, "").replace(/^#+/, "").toUpperCase();
   // what to type in ShipHero's search: 577… marketplace numbers have no "#", our own numbers exactly ONE "#"
   function searchTerm(order) {
@@ -2513,37 +2511,30 @@
     soChipEl.textContent = "ShipCube · " + text;
     console.log("[ShipCube Single Orders]", text);
   }
-  let soStageT = null, soCurStage = "";
-  const soStuck = () => soDone({ ok: false, retry: true, msg: `stuck at “${soCurStage || "start"}” — no progress for 90 s` });     // the page hung: hand the order back so the tab goes on
-  const soTick = () => { clearTimeout(soStageT); soStageT = setTimeout(soStuck, 90000); };
   async function soDone(res) {
-    clearTimeout(soStageT);
     if (soSent) return; soSent = true;
     soChip(res.ok ? (res.already ? "already fulfilled ✓" : res.dry ? `dry run ok — ${res.box}` : `completed ✓ ${res.box}`) : `✗ ${res.msg}`, !res.ok);
-    await rtCall({ type: "so", op: "result", res, row: soRow });
+    await rtCall({ type: "so", op: "result", res });
   }
-  const soStage = (stage, text) => { soCurStage = stage; soTick(); soChip(text || stage); rtCall({ type: "so", op: "beat", stage, row: soRow }); };
+  const soStage = (stage, text) => { soChip(text || stage); rtCall({ type: "so", op: "beat", stage }); };
 
   async function soBoot() {
     if (!/(^|\.)shipping\.shiphero\.com$/.test(location.hostname)) return;
     let r = await rtCall({ type: "so", op: "job" }, 8000);
-    for (let i = 0; i < 20 && (!r || !r.ok || (!r.job && r.wait)); i++) { await new Promise((x) => setTimeout(x, 1000)); r = await rtCall({ type: "so", op: "job" }, 8000); }     // no answer yet / the bot is still registering this new tab: keep asking (the tab used to give up here and sit idle on the page)     // the extension was busy for a moment: ask again instead of giving up (the tab used to sit there until the 90 s watchdog)
     if (r && r.ok && !r.job && /^\/orders\/(ship\/)?$/.test(location.pathname)) { await new Promise((x) => setTimeout(x, 1500)); r = await rtCall({ type: "so", op: "job" }, 8000); }   // a brand-new bot tab: its job may land a moment later
     if (!r || !r.ok || !r.job) return;
-    soMode = true; soRow = r.job.item.row;           // every message to the extension says which row it is about: a late message from an older page is ignored
+    soMode = true;
     if (panel) panel.style.display = "none";
     const job = r.job, it = job.item;
     soChip(`tab ${job.n || "?"} · row ${it.row} · ${it.order || it.id}`);
-    let hbOn = true;
-    (async () => { while (hbOn) { await sleep(10000); if (hbOn) rtCall({ type: "so", op: "beat", row: soRow }); } })();       // heartbeat on the extension's clock - a hidden tab's own timers are slowed down by Chrome
-    soTick();
+    const hb = setInterval(() => rtCall({ type: "so", op: "beat" }), 10000);
     try {
       if (/\/orders\/ship\//.test(location.pathname)) await soPack(job);
       else if (/^\/orders\/?$/.test(location.pathname)) await soSearch(job);
       else { location.href = "https://shipping.shiphero.com/orders/"; return; }
     } catch (e) {
       await soDone({ ok: false, retry: true, msg: "bot error: " + (e && e.message) });
-    } finally { hbOn = false; }
+    } finally { clearInterval(hb); }
   }
 
   // 1) Single Orders page: type the order number in the search box, click the order
@@ -2713,7 +2704,7 @@
   }
   const boxVol = (b) => { const m = String(b || "").match(/(\d+(?:\.\d+)?)\s*[x*×]\s*(\d+(?:\.\d+)?)\s*[x*×]\s*(\d+(?:\.\d+)?)/i); return m ? m[1] * m[2] * m[3] : 0; };
   // Kitsch product rules - built in (not editable): words or a SKU => units = box ; * = box
-  const KITSCH_SUB = "shampoo, conditioner => 3 = 12X6X4 ; * = 14x10x6 Box\nbrush => 3 = 12X6X4 ; * = 14x10x6 Box\n504261 => * = 14x10x6 Box\nglazey => * = 14x10x6 Box";
+  const KITSCH_SUB = "shampoo, conditioner => 3 = 12x6x4 Box ; * = 14x10x6 Box\nbrush => 3 = 12x6x4 Box ; * = 14x10x6 Box\n504261 => * = 14x10x6 Box\nglazey => * = 14x10x6 Box";
   // sub: lines like  "shampoo, conditioner => 3 = 12x6x4 Box ; * = 14x10x6 Box"  (# = switched off). Returns the biggest matching box.
   function soSubBox(units, sub, items) {
     let best = null;
@@ -2746,14 +2737,13 @@
     const sv = bc.root.querySelector('[class*="singleValue"], [class*="single-value"]');
     return ((sv || bc.ctl || {}).innerText || "").replace(/\s+/g, " ").trim();
   }
-  const sameBox = (a, b) => !!a && !!b && (canonBox(a) === canonBox(b) || (dims(a) && dims(a) === dims(b)) || (dims(a) && dimsAny(a) === dimsAny(b)));
+  const sameBox = (a, b) => !!a && !!b && (canonBox(a) === canonBox(b) || (dims(a) && dims(a) === dims(b)));
 
   // choose the box patiently (up to ~15 s): React value first; else open the list (that loads the boxes) and click the option.
   // Works in small / minimised windows too (doesn't need the list to be on screen).
   async function chooseBox(box) {
     let seen = [];
     for (let attempt = 0; attempt < 10; attempt++) {
-      soTick();
       const bc = boxControl();
       if (!bc) { await sleep(600); continue; }
       if (sameBox(boxShown(bc), box)) return { ok: true };
@@ -2779,7 +2769,6 @@
       if (hit) { hit.scrollIntoView({ block: "nearest" }); realClick(hit); await sleep(600); if (sameBox(boxShown(boxControl()), box)) return { ok: true }; }
       document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
       await sleep(300);
-      if (attempt >= 2 && seen.length >= 3 && !seen.some((x) => sameBox(x, box))) break;      // the list loaded 3 times and the box isn't in it: stop early (was ~25 s per order)
     }
     // only call it "not in the list" when the list really loaded and the box isn't there
     const notInList = seen.length >= 3 && !seen.some((x) => sameBox(x, box));
@@ -2831,8 +2820,7 @@
       const sig = s.left.length + "|" + s.rightUnits + "|" + s.right.length;
       const target = s.left[0].parentElement || s.left[0];
       target.scrollIntoView({ block: "center" });
-      if (soSent) return;
-      realClick(target); clicks++; soTick();
+      realClick(target); clicks++;
       const moved = await waitFor(() => { const n = soSides(); return (n.left.length + "|" + n.rightUnits + "|" + n.right.length) !== sig; }, 3000, 150);
       if (!moved) { if (++stuck >= 3) return soDone({ ok: false, msg: "clicking the item on the left didn't move it into the package" }); }
       else stuck = 0;
@@ -2873,7 +2861,6 @@
     const bn0 = errBanner(); if (bn0) { closeBanner(bn0); await sleep(300); }       // an old red banner must not be mistaken for a new one
     const errBefore = popupText(ERR), okBefore = popupText(OKT), dlgBefore = openDialog();
     const leaf = [...btn.querySelectorAll("span, div")].find((x) => x.childElementCount === 0 && /complete order/i.test(x.textContent || "")) || btn;
-    if (soSent) return;                                  // the order was already handed back (stuck guard): never click Complete late
     leaf.click();
     const out = await waitFor(() => {
       if (errBanner()) return "banner:";

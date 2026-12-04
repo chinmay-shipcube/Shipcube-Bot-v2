@@ -177,7 +177,7 @@ $("gear").onclick = () => ($("settings").classList.contains("hide") ? openSettin
 $("closeSet").onclick = closeSettings;
 // ---------------- clients (each with its own box rules) ----------------
 let cliEdit = 0;
-function clients() { if (!Array.isArray(cfg.so.clients) || !cfg.so.clients.length) cfg.so.clients = [{ name: "Kitsch", match: "kitsch", rules: "5 = 12X6X4\n10 = 10x9x4 Box\n18 = 12x9x4 Box\n* = 13x10x8_BOX" }]; return cfg.so.clients; }
+function clients() { if (!Array.isArray(cfg.so.clients) || !cfg.so.clients.length) cfg.so.clients = [{ name: "Kitsch", match: "kitsch", rules: "3 = 6x6x6 Box\n10 = 10x9x4 Box\n19 = 12x9x4 Box\n* = 13x10x8_BOX" }]; return cfg.so.clients; }
 function cliStore() { const c = clients()[cliEdit]; if (!c) return; c.name = $("cliName").value.trim() || c.name || "Client"; c.rules = $("soRules").value.trim(); }
 function cliShow() {
   const list = clients(); if (cliEdit >= list.length) cliEdit = 0;

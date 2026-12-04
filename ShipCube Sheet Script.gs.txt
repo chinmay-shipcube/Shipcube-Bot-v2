@@ -22,7 +22,7 @@
  *                                   (you can download that file as Excel any time).
  */
 
-const SCRIPT_VERSION = 16;  // the bot shows this in Settings > Test connection
+const SCRIPT_VERSION = 15;  // the bot shows this in Settings > Test connection
 const TOKEN = 'shipcube';   // password - must match "Password" in the bot's Settings > Google Sheet
 const SHEET_NAME = '';      // tab name to write to; leave '' to use the FIRST tab
 
@@ -468,48 +468,5 @@ function singleOrders_(data) {
   if (clear.length) sh.getRangeList(clear).setBackground(null);
   fixOrd.forEach(function (r) { const old = soBack_(sh, r, oc); sh.getRange(r, oc).setBackground(old && old !== SO_RED ? old : null); });
   const written = rows.length;
-  // v16: SKU errors ("error sku - 505954") - the SKU is also added to the SKU list below the last row (one empty row, then a "SKU" heading)
-  const skus = [];
-  rows.forEach(function (r) { const m = /^error sku\s*-\s*(.+)$/i.exec(String(byRow[r].v).trim()); if (m) m[1].split(/\s*,\s*/).forEach(function (k) { k = k.trim(); if (k && skus.indexOf(k) < 0) skus.push(k); }); });
-  let skuAdded = 0;
-  if (skus.length) {
-    skuAdded = soSkuAppend_(sh, oc, sc, skus);
-    if (skuAdded < 0) return { ok: false, error: 'the sheet script is busy (another PC is writing) - retrying' };   // the Status values are written again next time (same values), the SKUs then too
-  }
-  return { ok: true, written: written, moved: moved, missing: missing, skus: skuAdded };
-}
-
-
-// v16: SKU list in the Status column: below the last used row (Order Number or Status) leave ONE empty row, write the heading "SKU",
-// then every SKU under it. Several PCs can add at the same time: a short lock makes them take turns, nothing is overwritten,
-// a SKU that is already in the list is not added again. Returns how many SKUs were added (-1 = busy).
-function soSkuAppend_(sh, oc, sc, skus) {
-  const lock = LockService.getScriptLock();
-  try { lock.waitLock(20000); } catch (e) { return -1; }
-  try {
-    SpreadsheetApp.flush();
-    const last = Math.max(sh.getLastRow(), 1);
-    const st = sh.getRange(1, sc, last, 1).getDisplayValues(), ord = sh.getRange(1, oc, last, 1).getDisplayValues();
-    let head = 0;
-    for (let i = st.length - 1; i >= 0; i--) {
-      if (/^skus?$/i.test(String(st[i][0]).trim()) && !String(ord[i][0]).trim()) { head = i + 1; break; }
-    }
-    let end, have = [];
-    if (!head) {
-      let used = 0;
-      for (let i = 0; i < st.length; i++) if (String(st[i][0]).trim() || String(ord[i][0]).trim()) used = i + 1;
-      head = used + 2;                                  // one empty row, then the heading
-      sh.getRange(head, sc).setValue('SKU').setFontWeight('bold').setBackground(null);
-      end = head;
-    } else {
-      end = head;                                       // the list: the filled cells right under the heading
-      while (end < st.length && String(st[end][0]).trim()) { have.push(String(st[end][0]).trim().toLowerCase()); end++; }
-    }
-    const add = skus.filter(function (k) { return have.indexOf(String(k).toLowerCase()) < 0; });
-    if (add.length) sh.getRange(end + 1, sc, add.length, 1).setNumberFormat('@').setValues(add.map(function (k) { return [String(k)]; })).setBackground(null).setFontWeight('normal');
-    SpreadsheetApp.flush();
-    return add.length;
-  } finally {
-    lock.releaseLock();
-  }
+  return { ok: true, written: written, moved: moved, missing: missing };
 }

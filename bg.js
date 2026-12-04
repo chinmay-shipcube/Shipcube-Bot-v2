@@ -158,7 +158,7 @@ planAlarm();
 
 // ---------------- settings (shared by the side panel and the background) ----------------
 const DEFAULT_WEB_APP = "https://script.google.com/macros/s/AKfycbzSulUZhKJZeji__D5IK7coRMq8EhnZMODicmdGQeel53qWM33lLNlFJkT3wu-Kzxhw/exec";
-const DEF_RULES = "3 = 6x6x6 Box\n10 = 10x9x4 Box\n19 = 12x9x4 Box\n* = 13x10x8_BOX";
+const DEF_RULES = "5 = 12X6X4\n10 = 10x9x4 Box\n18 = 12x9x4 Box\n* = 13x10x8_BOX";
 const DEF_SO = { ss: "", tab: "", idCol: "", orderCol: "", statusCol: "", from: "", to: "", skipDone: true, dry: false, rules: DEF_RULES, value: "Completed", errValue: "Error", alreadyValue: "Already Fulfilled", url: "", token: "" };
 async function getCfg() {
   const c = (await chrome.storage.local.get("cfg")).cfg || {};

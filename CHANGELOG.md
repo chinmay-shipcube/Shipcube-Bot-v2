@@ -4,6 +4,7 @@ Every change bumps the version in `manifest.json`. The side panel shows the vers
 
 | Version | What changed |
 |---|---|
+| 3.0.2 | SKU list (Sheet script v16, no bot code changed): every "error sku - …" written to Status also adds the SKU to one list below the last used row of the Status column (one empty row, a bold "SKU" heading, then one SKU per row). Several PCs can add at the same time without overwriting, and a SKU already in the list is not added again. Paste the new script and deploy a New version; Test connection should say v16. |
 | 3.0.1 | (built on the restored Dec 1 bot - only box rules changed) Kitsch boxes with ShipHero's exact names: 1–5 = 12X6X4, 6–10 = 10x9x4 Box, 11–18 = 12x9x4 Box, 19+ = 13x10x8_BOX; shampoo/conditioner/brush 1–3 = 12X6X4 (4+ still 14x10x6 Box, SKU 504261 and Glazey still 14x10x6 Box). |
 | 2.9.12 | Friendlier panel: settings grouped in 3 cards (Sheet & client · Rows to do · Options); the ▶ Start / ⏸ Pause / ■ Stop bar stays pinned at the top while you scroll; a status pill (Ready / Running · N tabs / Paused / Done) and a progress bar (done / total · %). |
 | 2.9.11 | ▶ Start (and ▶ Generate all) are green, ■ Stop is red, so they are easy to find. |

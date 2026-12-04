@@ -178,6 +178,24 @@ async function log(m, c) {
   LOG.push({ t: Date.now(), m: String(m), c: c || "" });
   if (LOG.length > 300) LOG = LOG.slice(-300);
   await S.set({ log: LOG });
+  tr(m);
+}
+// full run trace (every assignment, step and result) - saved as a text file when a run finishes, so a problem can be traced row by row
+var TRACE = null, traceT = null;
+async function tr(m) {
+  if (!TRACE) TRACE = (await chrome.storage.session.get("trace")).trace || [];
+  TRACE.push([Date.now(), String(m)]);
+  if (TRACE.length > 6000) TRACE = TRACE.slice(-6000);
+  clearTimeout(traceT); traceT = setTimeout(() => chrome.storage.session.set({ trace: TRACE }).catch(() => {}), 1500);
+}
+async function saveTrace(from, name) {
+  try {
+    if (!TRACE) TRACE = (await chrome.storage.session.get("trace")).trace || [];
+    const pad = (n) => String(n).padStart(2, "0"), d = new Date();
+    const txt = TRACE.filter((x) => x[0] >= (from || 0) - 2000).map((x) => { const t = new Date(x[0]); return `${pad(t.getHours())}:${pad(t.getMinutes())}:${pad(t.getSeconds())}  ${x[1]}`; }).join("\r\n");
+    const fn = `LabelMerger/ShipCube Bot/logs/${name || "run"}-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}.txt`;
+    await chrome.downloads.download({ url: "data:text/plain;charset=utf-8," + encodeURIComponent(txt), filename: fn, conflictAction: "uniquify", saveAs: false });
+  } catch (e) { /* not important */ }
 }
 
 // ---------------- Google Sheet ----------------
@@ -452,12 +470,14 @@ async function soAssign(tabId, own) {
     if (!it) { close = true; await setSO(s); return; }
     const via = it.id && !it.searched ? "direct" : "search";
     s.active[tabId] = { item: it, via, at: Date.now(), beat: Date.now(), reloads: 0 };
+    tr(`  tab ${tabId} <- row ${it.row} ${it.order || it.id} (${via}${it.tries ? ", 2nd try" : ""}${it.lock ? `, locked ${it.lock}` : ""})`);
     nav = soUrl(it, via); wait = Math.max(0, (it.notBefore || 0) - Date.now());
     await setSO(s);
   });
   if (entry) {
     const id = await newTab(nav, own);
     await locked(async () => { const s = await getSO(); delete s.active["new"]; s.active[id] = entry; await setSO(s); });
+    tr(`  new tab ${id} <- row ${entry.item.row} ${entry.item.order || entry.item.id} (${entry.via})`);
     return;
   }
   if (nav) {
@@ -481,6 +501,8 @@ async function soResult(tabId, res, row) {
   await locked(async () => {
     const s = await getSO(); if (!s || !s.active[tabId]) { if (row != null) log(`Row ${row}: late result ignored (that tab has moved on)`, "muted"); stale = true; return; }
     const a = s.active[tabId], it = a.item;
+    if (s.clickedRows && s.clickedRows[it.row]) it.clicked = true;          // the bot clicked Complete on this row earlier in this run (another try / the final check)
+    tr(`  tab ${tabId} row ${it.row} result: ${res.ok ? (res.already ? "already" : "ok " + (res.box || "")) : "x " + (res.msg || "")}${res.retry ? " [retry]" : ""}${res.search ? " [search]" : ""} (reported for row ${row == null ? "?" : row})`);
     if (row != null && String(it.row) !== String(row)) { log(`Row ${row}: late result from an older page ignored (the tab is on row ${it.row} now)`, "muted"); stale = true; return; }
     const tag = `Row ${it.row} ${it.order || it.id}`;
     s.durations = (s.durations || []).concat(Date.now() - a.at).slice(-40);
@@ -495,10 +517,11 @@ async function soResult(tabId, res, row) {
       await setSO(s); return;
     }
     if (ful) res = { ok: true, already: true };
-    if (res.ok && res.already && it.clicked) {          // "No orders match" after the bot itself clicked Complete = the bot completed it
+    const botBefore = /^error\b|fulfil|complete order|confirmation|stuck|page didn|reloaded/i.test(String(it.status || ""));     // the sheet already had a bot error for this row (e.g. an Error run): fulfilled now = the bot's earlier click
+    if (res.ok && res.already && (it.clicked || botBefore)) {          // "No orders match" after the bot itself clicked Complete = the bot completed it
       s.ok++; const cv = (await getCfg()).so.value || "Completed";
       if (!s.dry) s.writes.push({ row: it.row, order: it.order, value: cv });
-      log(`${tag}: gone from Single Orders after the bot's Complete click → “${cv}”`, "ok");
+      log(`${tag}: ${it.clicked ? "gone from Single Orders after the bot's Complete click" : "fulfilled in ShipHero (the bot had tried it before)"} → “${cv}”`, "ok");
       await setSO(s); return;
     }
     if (res.ok && res.already) {
@@ -529,7 +552,7 @@ async function soResult(tabId, res, row) {
   if (wroteNow) soFlush(); else soFlushSoon(4000);
   await soAssign(tabId);
 }
-let flushT = null;
+let flushT = null, sweeping = false;
 function soFlushSoon(ms) { if (flushT) return; flushT = setTimeout(() => { flushT = null; soFlush(); }, ms || 4000); }   // throttle, not debounce: results arriving every few seconds must not keep postponing the write
 let flushing = false;
 async function soFlush(force) {
@@ -569,7 +592,27 @@ async function soCheckFinish() {
   const live = Object.entries(s.active).filter(([k, a]) => k !== "new" || Date.now() - (a.at || 0) < 30000);     // a stale "opening…" entry must not hold the run open
   if (live.length) return;
   if (s.writes.length && !s.wstuck) return soFlush();
+  if (!s.swept && !s.dry && !s.wstuck) {               // final check: read the rows again - any row of this run whose Status is still unchanged is done now (no row is left behind)
+    if (sweeping) return; sweeping = true;
+    try {
+      await locked(async () => { const x = await getSO(); if (x) { x.swept = true; await setSO(x); } });
+      const c = await getCfg(); const rows = s.items.map((x) => x.row);
+      const r = await sheetPost(c.so.url || c.url, c.so.token || c.token, Object.assign({ action: "soRead", from: Math.min.apply(null, rows), to: Math.max.apply(null, rows) }, s.target || {}));
+      if (r.ok) {
+        const cur = new Map((r.items || []).map((x) => [x.row, x]));
+        const failed = new Set((s.failed || []).map((f) => f.row));
+        const left = s.items.filter((it) => { const x = cur.get(it.row); return x && !failed.has(it.row) && String(x.order) === String(it.order) && String(x.status).trim() === String(it.status || "").trim(); });
+        tr(`final check: ${left.length} row(s) of this run still unchanged in the sheet${left.length ? ": " + left.map((x) => x.row).join(", ") : ""}`);
+        if (left.length) {
+          await locked(async () => { const x = await getSO(); x.retry = (x.retry || []).concat(left.map((it) => Object.assign({}, it, { tries: 0, searched: false, now: false, lock: 0, notBefore: 0 }))); await setSO(x); });
+          log(`Final check: ${left.length} row(s) were still not done in the sheet (rows ${left.map((x) => x.row).join(", ")}) — doing them now`, "warn");
+          sweeping = false; return soOpenWorkers();
+        }
+      } else log(`Final check skipped (couldn't read the sheet: ${r.error})`, "warn");
+    } finally { sweeping = false; }
+  }
   s.running = false; s.finishedAt = Date.now(); await setSO(s);
+  saveTrace(s.startedAt, "run");
   const mins = ((s.finishedAt - s.startedAt) / 60000).toFixed(1);
   log(`Single orders finished ✓ ${s.ok} completed${s.already ? ` (${s.already} already fulfilled)` : ""}${s.dryOk ? `, ${s.dryOk} test ok` : ""}, ${s.fail} failed · ${mins} min`, s.fail ? "warn" : "ok");
   if (s.failed.length) log(`Failed rows: ${s.failed.map((f) => f.row).join(", ")}`, "bad");
@@ -622,7 +665,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       const a = s && s.running && s.active[me];
       sendResponse({ ok: true, wait: !a && !!(s && s.running && (s.active && s.active["new"])), job: a ? { item: a.item, via: a.via, dry: s.dry, rules: (s.client || soClient(c)).rules || DEF_RULES, match: "" /* no client check: the sheet is already sorted by client */, client: (s.client || soClient(c)).name, value: c.so.value || "Completed", n: Object.keys(s.active).indexOf(String(me)) + 1, left: soLeft(s) } : null });
     } else if (msg.op === "beat") {
-      await locked(async () => { const s = await getSO(); if (s && s.active[me] && (msg.row == null || String(s.active[me].item.row) === String(msg.row))) { s.active[me].beat = Date.now(); if (msg.stage) { if (s.active[me].stage !== msg.stage) s.active[me].stageAt = Date.now(); s.active[me].stage = msg.stage; if (msg.stage === "complete") s.active[me].item.clicked = true; } await setSO(s); } });
+      await locked(async () => { const s = await getSO(); if (s && s.active[me] && (msg.row == null || String(s.active[me].item.row) === String(msg.row))) { s.active[me].beat = Date.now(); if (msg.stage) { if (s.active[me].stage !== msg.stage) { s.active[me].stageAt = Date.now(); tr(`  tab ${me} row ${s.active[me].item.row}: ${msg.stage}`); } s.active[me].stage = msg.stage; if (msg.stage === "complete") { s.active[me].item.clicked = true; s.clickedRows = s.clickedRows || {}; s.clickedRows[s.active[me].item.row] = 1; } } await setSO(s); } });
       sendResponse({ ok: true });
     } else if (msg.op === "via") {
       await locked(async () => { const s = await getSO(); if (s && s.active[me]) { s.active[me].via = msg.via; s.active[me].beat = Date.now(); await setSO(s); } });

@@ -24,7 +24,7 @@
   const SECTION_TITLE = "decide how each individual order will be packed";
   // =============================================================
 
-  const VERSION = "3.0.2";
+  const VERSION = "3.0.3";
   const LS_AUTO = "shipcubeBot.auto";
   const LS_ROWS = "shipcubeBot.rows";
   const ROW_CHOICES = ["auto", "off", "25", "50", "75", "100", "250", "500", "1000"];
@@ -2599,6 +2599,21 @@
     const rq = right.map((l) => rowQty(l, all));
     return { left, right, rightUnits: rq.reduce((a, n) => a + (n || 0), 0), rightUnknown: rq.some((n) => n == null) };
   }
+  // units still waiting on the LEFT (read before any click, so the box can be chosen before ShipHero locks it)
+  function leftQty(leaf, all) {
+    const q = rowQty(leaf, all);
+    if (q != null) return q;
+    let p = leaf, txt = "";
+    for (let i = 0; i < 8 && p.parentElement; i++) { p = p.parentElement; if (all.filter((x) => x !== leaf && p.contains(x)).length) break; txt = p.innerText || txt; }
+    const m = txt.match(/(?:qty|quantity)\s*:?\s*(\d+)/i) || txt.match(/(?:^|\s)[x\u00d7]\s*(\d+)\b/i) || txt.match(/\b(\d+)\s*[x\u00d7](?:\s|$)/i);
+    return m ? parseInt(m[1], 10) : null;
+  }
+  function soLeftUnits() {
+    const b = soBoundary(), all = skuLeaves();
+    const left = all.filter((l) => l.getBoundingClientRect().left < b);
+    const q = left.map((l) => leftQty(l, all));
+    return { rows: left.length, units: q.reduce((a, n) => a + (n || 0), 0), unknown: q.some((n) => n == null) };
+  }
   function packages() {
     return [...document.querySelectorAll("div, span, p, button")].filter((el) => visible(el) && /^package\s*\d+$/i.test(ownText(el)) && !el.closest("#shipcube-so"));
   }
@@ -2741,9 +2756,9 @@
 
   // choose the box patiently (up to ~15 s): React value first; else open the list (that loads the boxes) and click the option.
   // Works in small / minimised windows too (doesn't need the list to be on screen).
-  async function chooseBox(box) {
+  async function chooseBox(box, tries = 10) {
     let seen = [];
-    for (let attempt = 0; attempt < 10; attempt++) {
+    for (let attempt = 0; attempt < tries; attempt++) {
       const bc = boxControl();
       if (!bc) { await sleep(600); continue; }
       if (sameBox(boxShown(bc), box)) return { ok: true };
@@ -2812,10 +2827,36 @@
     // click every item on the left until everything is in the package
     soStage("pack", `row ${it.row} · packing items…`);
     const seenItems = soItemTexts();                 // names / SKUs while the items are still on the left
+    const isKitsch = /kitsch/i.test(job.client || "");
+    const boxPlan = (units, items) => {                // box by quantity (+ Kitsch product rules: the bigger box wins)
+      let box = soBoxFor(units, job.rules), why = "";
+      if (isKitsch) { const sr = soSubBox(units, KITSCH_SUB, items); if (sr && (!box || boxVol(sr.box) >= boxVol(box))) { box = sr.box; why = sr.why; } }
+      return { box, why };
+    };
+    // ShipHero can buy the label the moment the LAST item lands in the package, and then the box is locked.
+    // So: count the units from the left side first and choose the box BEFORE the last item is packed.
+    const L0 = soLeftUnits(), s0 = soSides();
+    const planUnits = (!L0.unknown && L0.units > 0 && !s0.rightUnknown) ? L0.units + s0.rightUnits : 0;
+    let preBox = null, planBox = null;
+    const preSelect = async (tries) => {
+      if (preBox) return true;
+      if (!planUnits) return false;
+      const p = boxPlan(planUnits, seenItems);
+      if (!p.box) return false;
+      planBox = p.box;
+      soStage("box", `row ${it.row} · ${planUnits} unit(s) → ${p.box}${p.why ? ` (“${p.why}” rule)` : ""} (before packing)`);
+      const r = await chooseBox(p.box, tries);
+      if (r.ok) preBox = p.box;
+      return r.ok;
+    };
+    await preSelect(3);                              // quick try now; if the list isn't ready yet it is tried again before the last item
     let clicks = 0, stuck = 0;
     for (;;) {
       const s = soSides();
       if (!s.left.length) break;
+      if (!preBox && planUnits && s.left.length === 1) {          // last item row: the box MUST be set before clicking it
+        if (!(await preSelect(10))) return soDone({ ok: false, retry: true, msg: `couldn't set the box to “${planBox || "?"}” before packing the last item (page slow)` });
+      }
       if (clicks >= 300) return soDone({ ok: false, msg: "too many clicks packing the items — please check" });
       const sig = s.left.length + "|" + s.rightUnits + "|" + s.right.length;
       const target = s.left[0].parentElement || s.left[0];
@@ -2835,17 +2876,14 @@
     if (!units) return soDone({ ok: false, msg: "couldn't read how many units are in the package" });
     if (badge && s.rightUnits && !s.rightUnknown && badge !== s.rightUnits) soChip(`package says ${badge}, items add up to ${s.rightUnits} — using ${badge}`);
 
-    // box by quantity
-    let box = soBoxFor(units, job.rules), why = "";
-    if (/kitsch/i.test(job.client || "")) {          // Kitsch product rules (built in): the bigger box wins
-      const items = seenItems.concat(soItemTexts());
-      const sr = soSubBox(units, KITSCH_SUB, items);
-      if (sr && (!box || boxVol(sr.box) >= boxVol(box))) { box = sr.box; why = sr.why; }
-    }
+    // box by quantity (checked again now that everything is in the package)
+    const planned = boxPlan(units, seenItems.concat(soItemTexts()));
+    let box = planned.box, why = planned.why;
+    if (preBox && planUnits && units !== planUnits) soChip(`counted ${planUnits} on the left, package has ${units} - using ${units}`);
     if (!box) return soDone({ ok: false, msg: `no box rule for ${units} unit(s) (⚙ Settings → Single orders)` });
     soStage("box", `row ${it.row} · ${units} unit(s) → ${box}${why ? ` (“${why}” rule)` : ""}`);
     const bc0 = await waitFor(() => boxControl(), 10000);
-    if (!bc0) return soDone({ ok: false, retry: true, msg: "couldn't find the Shipping box dropdown" });
+    if (!bc0) return soDone({ ok: false, retry: true, msg: "couldn't find the Shipping box dropdown (locked after packing?)" });
     const pick = await chooseBox(box);                     // (2) patient: ShipHero can load the box list late
     if (!pick.ok) return soDone({ ok: false, retry: !pick.notInList, msg: pick.notInList ? `“${box}” is not in ShipHero's box list` : `couldn't set the box to “${box}” (page slow)` });
 

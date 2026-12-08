@@ -4,6 +4,7 @@ Every change bumps the version in `manifest.json`. The side panel shows the vers
 
 | Version | What changed |
 |---|---|
+| 3.0.9 | Kits: a row like "Shampoo + Conditioner Combo 2pc · 1 kit" can't be moved into the package itself, so the bot no longer clicks it. It opens the kit (its ⌃/⌄ arrow) if its items aren't shown, then packs the items listed under the kit one by one; units and the box are counted from those items. Before, the bot kept clicking the kit row and stopped with "clicking the item on the left didn't move it". |
 | 3.0.8 | Fresno uses only its 4 Kitsch boxes: 1–3 = Kitsch 6X6X6, 4–10 = Kitsch 10x8x3, 11–20 = Kitsch 12X6X4, above 20 = Kitsch 12x9x5. Saved 3.0.5–3.0.7 Fresno defaults are corrected automatically (hand-edited rules are left alone). Fix: the unit count next to "Package 1" is now read from the bubble itself — reading the text "Package 1" + "12" as "Package 112" could give 2 units for a 12-unit order; and when the left-side count and the packed items agree, they win over the bubble. |
 | 3.0.7 | Fresno box names = ShipHero's Fresno box list: 1–3 = Kitsch 6X6X6, 4–10 = Kitsch 10x8x3, 11–20 = 12x9x4 Box, above 20 = Kitsch 12x9x5 (undoes the 3.0.6 names). PCs that saved the 3.0.5 or 3.0.6 Fresno defaults are corrected automatically; rules someone edited by hand are left alone. |
 | 3.0.6 | Fresno box names fixed to ShipHero's names: 1–3 = 6x6x6 Box, 4–10 = 10x8x3 Box, 11–20 = 12x9x4 Box, above 20 = 12x9x5 Box (3.0.5 wrongly used "Kitsch 6x6x6"…; PCs that already switched to Fresno are corrected automatically). |

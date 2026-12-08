@@ -24,7 +24,7 @@
   const SECTION_TITLE = "decide how each individual order will be packed";
   // =============================================================
 
-  const VERSION = "3.0.8";
+  const VERSION = "3.0.9";
   const LS_AUTO = "shipcubeBot.auto";
   const LS_ROWS = "shipcubeBot.rows";
   const ROW_CHOICES = ["auto", "off", "25", "50", "75", "100", "250", "500", "1000"];
@@ -2597,11 +2597,44 @@
     }
     return null;
   }
+  // KITS: a row like "Shampoo + Conditioner Combo 2pc · SKU 68738NCOS · 1 kit" can't be packed itself -
+  // its items listed under it are packed one by one. Kit rows are found by the "N kit(s)" label on the same line.
+  function kitLabels() {
+    return [...document.querySelectorAll("div, span, p, td, small, b, strong")].filter((e) => !e.closest("#shipcube-bot, #shipcube-so") && e.childElementCount === 0 && visible(e) && /^\d+\s*kits?$/i.test((e.textContent || "").trim()));
+  }
+  function isKitLeaf(leaf, kl) {
+    const r = leaf.getBoundingClientRect(), cy = r.top + r.height / 2;
+    return kl.some((k) => { const q = k.getBoundingClientRect(); return Math.abs(q.top + q.height / 2 - cy) < 28 && q.left > r.left && (q.left - soBoundary()) * (r.left - soBoundary()) > 0; });
+  }
   function soSides() {
-    const b = soBoundary(), all = skuLeaves();
-    const left = all.filter((l) => l.getBoundingClientRect().left < b), right = all.filter((l) => l.getBoundingClientRect().left >= b);
+    const b = soBoundary(), all = skuLeaves(), kl = kitLabels();
+    const items = kl.length ? all.filter((l) => !isKitLeaf(l, kl)) : all;
+    const left = items.filter((l) => l.getBoundingClientRect().left < b), right = items.filter((l) => l.getBoundingClientRect().left >= b);
+    const kits = kl.length ? all.filter((l) => isKitLeaf(l, kl) && l.getBoundingClientRect().left < b) : [];
     const rq = right.map((l) => rowQty(l, all));
-    return { left, right, rightUnits: rq.reduce((a, n) => a + (n || 0), 0), rightUnknown: rq.some((n) => n == null) };
+    return { left, right, kits, rightUnits: rq.reduce((a, n) => a + (n || 0), 0), rightUnknown: rq.some((n) => n == null) };
+  }
+  // kits must be OPEN (their items shown under them) before counting and packing.
+  // For each kit: click its arrow; if items appeared it was closed (now open); if items disappeared it was open -> click again.
+  function clickKitArrow(leaf) {
+    const r = leaf.getBoundingClientRect(), cy = r.top + r.height / 2, b = soBoundary();
+    const arrow = [...document.querySelectorAll("button, [role=button], svg")].filter((e) => !e.closest("#shipcube-bot, #shipcube-so") && visible(e))
+      .map((e) => ({ e, q: e.getBoundingClientRect() })).filter(({ q }) => Math.abs(q.top + q.height / 2 - cy) < 30 && q.left > r.right && q.left < b)
+      .sort((x, y) => y.q.left - x.q.left)[0];          // the right-most control on the kit line = the ⌃/⌄ arrow
+    realClick(arrow ? (arrow.e.closest("button, [role=button]") || arrow.e) : (leaf.parentElement || leaf));
+  }
+  async function expandKits() {
+    const n = soSides().kits.length;
+    for (let i = 0; i < n; i++) {
+      const leaf = soSides().kits[i]; if (!leaf) break;
+      const n0 = soSides().left.length;
+      clickKitArrow(leaf);
+      await waitFor(() => soSides().left.length !== n0, 1500, 150);
+      if (soSides().left.length < n0) {                 // it was open and we closed it: open it again
+        const again = soSides().kits[i]; if (again) clickKitArrow(again);
+        await waitFor(() => soSides().left.length >= n0, 2000, 150);
+      }
+    }
   }
   // units still waiting on the LEFT (read before any click, so the box can be chosen before ShipHero locks it)
   function leftQty(leaf, all) {
@@ -2613,8 +2646,7 @@
     return m ? parseInt(m[1], 10) : null;
   }
   function soLeftUnits() {
-    const b = soBoundary(), all = skuLeaves();
-    const left = all.filter((l) => l.getBoundingClientRect().left < b);
+    const all = skuLeaves(), left = soSides().left;          // kit rows are not counted - their items are
     const q = left.map((l) => leftQty(l, all));
     return { rows: left.length, units: q.reduce((a, n) => a + (n || 0), 0), unknown: q.some((n) => n == null) };
   }
@@ -2834,6 +2866,7 @@
 
     // click every item on the left until everything is in the package
     soStage("pack", `row ${it.row} · packing items…`);
+    if (soSides().kits.length) { soStage("pack", `row ${it.row} · opening kit…`); await expandKits(); }   // kits: their items are counted and packed, not the kit row
     const seenItems = soItemTexts();                 // names / SKUs while the items are still on the left
     const isKitsch = /kitsch/i.test(job.client || "");
     const subText = job.sub != null ? String(job.sub) : (isKitsch ? KITSCH_SUB : "");   // product rules from ⚙ Settings (built-in Kitsch ones if never edited)
@@ -2862,7 +2895,7 @@
     let clicks = 0, stuck = 0;
     for (;;) {
       const s = soSides();
-      if (!s.left.length) break;
+      if (!s.left.length) break;                       // (a kit row may stay on the left: it is never clicked)
       if (!preBox && planUnits && s.left.length === 1) {          // last item row: the box MUST be set before clicking it
         if (!(await preSelect(10))) return soDone({ ok: false, retry: true, msg: `couldn't set the box to “${planBox || "?"}” before packing the last item (page slow)` });
       }

@@ -373,7 +373,7 @@ async function soStart(fresh, openSheet, test, speed, check, sig) {
     return;
   }
   if (r.cols) { tgt.orderCol = r.cols.order; tgt.statusCol = r.cols.status; tgt.idCol = r.cols.id; tgt.tab = r.sheet; }
-  log(`Client ${soClient(c).name}: ${String(soClient(c).rules || "").split(/\n/).filter(Boolean).join(" · ")}${soClient(c).sub != null ? ` · product rules: ${String(soClient(c).sub).split(/\n/).filter((l) => l.trim() && !/^\s*#/.test(l)).length}` : ""}`, "muted");
+  log(`${c.so.wh === "fresno" ? "Fresno" : "Ramona"} · client ${soClient(c).name}: ${String(soClient(c).rules || "").split(/\n/).filter(Boolean).join(" · ")}${soClient(c).sub != null ? ` · product rules: ${String(soClient(c).sub).split(/\n/).filter((l) => l.trim() && !/^\s*#/.test(l)).length}` : ""}`, "muted");
   log(`Sheet “${r.file || ""}${r.file ? " › " : ""}${r.sheet}”: Order Id ${tgt.idCol || "—"} · Order Number ${tgt.orderCol} · Status ${tgt.statusCol}`, "muted");
   let items = r.items || [];
   const total = items.length;
@@ -749,9 +749,18 @@ async function applyTeamConfig(force) {
       t.sheets.forEach((x) => { if (x && x.url && !have.some((h) => h.url === x.url)) have.push({ name: x.name || "Sheet", url: x.url }); });
       so.sheets = have;
     }
-    if (Array.isArray(t.clients) && t.clients.length) so.clients = t.clients.map((x) => Object.assign({ name: x.name, match: x.match || "", rules: Array.isArray(x.rules) ? x.rules.join("\n") : String(x.rules || "") },
+    const mapC = (arr) => arr.map((x) => Object.assign({ name: x.name, match: x.match || "", rules: Array.isArray(x.rules) ? x.rules.join("\n") : String(x.rules || "") },
       x.productRules != null ? { sub: Array.isArray(x.productRules) ? x.productRules.join("\n") : String(x.productRules) } : {}));
-    if (t.client) so.client = t.client;
+    const act = so.wh === "fresno" ? "fresno" : "ramona";         // this PC's warehouse stays as it is; both warehouses' rules are replaced
+    if (t.warehouses && typeof t.warehouses === "object") {
+      so.whData = Object.assign({}, so.whData || {});
+      ["ramona", "fresno"].forEach((w) => { const d = t.warehouses[w]; if (d && Array.isArray(d.clients) && d.clients.length) so.whData[w] = { clients: mapC(d.clients), client: d.client || "" }; });
+      if (so.whData[act]) { so.clients = so.whData[act].clients; so.client = so.whData[act].client || so.clients[0].name; delete so.whData[act]; }
+    } else if (Array.isArray(t.clients) && t.clients.length) {       // old team-config: "clients" = Ramona
+      if (act === "fresno") so.whData = Object.assign({}, so.whData || {}, { ramona: { clients: mapC(t.clients), client: t.client || "" } });
+      else { so.clients = mapC(t.clients); if (t.client) so.client = t.client; }
+    }
+    if (typeof t.showBulk === "boolean") c.showBulk = t.showBulk;
     if (t.completedWord) so.value = t.completedWord;
     if (t.errorWord) so.errValue = t.errorWord;
     if (t.alreadyWord) so.alreadyValue = t.alreadyWord;

@@ -24,7 +24,7 @@
   const SECTION_TITLE = "decide how each individual order will be packed";
   // =============================================================
 
-  const VERSION = "3.0.4";
+  const VERSION = "3.0.5";
   const LS_AUTO = "shipcubeBot.auto";
   const LS_ROWS = "shipcubeBot.rows";
   const ROW_CHOICES = ["auto", "off", "25", "50", "75", "100", "250", "500", "1000"];
@@ -54,6 +54,8 @@
     const m = (s || "").match(/(\d+(?:\.\d+)?)\s*x\s*(\d+(?:\.\d+)?)\s*x\s*(\d+(?:\.\d+)?)/i);
     return m ? `${+m[1]}x${+m[2]}x${+m[3]}` : null;
   };
+  // the words around the size: "Kitsch 6x6x6" -> "kitsch", "6x6x6 Box" / "13x10x8_BOX" -> "" (so Fresno's "Kitsch 6x6x6" is not mistaken for Ramona's "6x6x6 Box")
+  const boxExtra = (s) => norm(String(s || "").replace(/(\d+(?:\.\d+)?)\s*x\s*(\d+(?:\.\d+)?)\s*x\s*(\d+(?:\.\d+)?)/i, " ")).replace(/[^a-z0-9]+/g, " ").replace(/\bbox\b/g, " ").replace(/\s+/g, " ").trim();
   const leafs = (root) =>
     [...root.querySelectorAll("*")].filter((el) => visible(el) && ![...el.children].some((c) => visible(c) && own(c)));
 
@@ -470,8 +472,10 @@
       hit.sort((a, b) => own(a).length - own(b).length);
       return hit[0] || null;
     }
-    const same = options.filter((o) => dims(own(o)) === td);
+    let same = options.filter((o) => dims(own(o)) === td);
     if (!same.length) return null;
+    const te = boxExtra(target), pref = same.filter((o) => boxExtra(own(o)) === te);   // same size: prefer the same name words ("kitsch 6x6x6" over "6x6x6 box")
+    if (pref.length) same = pref;
     // prefer plain "<size> box" over variants like "_CH_Box" / "Custom Box"
     same.sort((a, b) => own(a).length - own(b).length);
     return same[0];
@@ -2752,7 +2756,7 @@
     const sv = bc.root.querySelector('[class*="singleValue"], [class*="single-value"]');
     return ((sv || bc.ctl || {}).innerText || "").replace(/\s+/g, " ").trim();
   }
-  const sameBox = (a, b) => !!a && !!b && (canonBox(a) === canonBox(b) || (dims(a) && dims(a) === dims(b)));
+  const sameBox = (a, b) => !!a && !!b && (norm(a) === norm(b) || ((canonBox(a) === canonBox(b) || (dims(a) && dims(a) === dims(b))) && boxExtra(a) === boxExtra(b)));
 
   // choose the box patiently (up to ~15 s): React value first; else open the list (that loads the boxes) and click the option.
   // Works in small / minimised windows too (doesn't need the list to be on screen).

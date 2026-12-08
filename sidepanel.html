@@ -106,6 +106,10 @@
   .savebar{position:sticky;bottom:0;background:var(--card);margin:0 -12px -12px;padding:10px 12px;border-top:1px solid var(--line);box-shadow:0 -3px 8px rgba(0,0,0,.08);z-index:3}
   .savebar #saveSet{min-width:90px}
 
+  .whbar{display:flex;align-items:center;gap:10px;margin-top:8px}
+  .whbar .seg{flex:1}
+  .whseg button{padding:6px 12px}
+  .whseg button.on{color:#fff;background:var(--blue);box-shadow:none}
   .foot{font-size:11px;color:var(--mute);text-align:center;margin-top:6px}
 </style>
 <script src="theme.js"></script>
@@ -118,7 +122,8 @@
 
 <div class="alert hide" id="updBar" style="margin:10px 10px 0;display:flex;align-items:center;gap:8px;justify-content:space-between"><span id="updTxt"></span><button class="p" id="updBtn" style="padding:4px 10px">Reload now</button></div>
 <div class="bd" id="main">
-  <div class="seg" id="modeSeg"><button data-mode="so">Single orders</button><button data-mode="bulk">Bulk ship</button></div>
+  <div class="seg hide" id="modeSeg"><button data-mode="so">Single orders</button><button data-mode="bulk">Bulk ship</button></div>
+  <div class="whbar" id="whBar"><span class="lbl">Warehouse</span><div class="seg whseg" id="whSeg"><button data-wh="ramona">Ramona</button><button data-wh="fresno">Fresno</button></div></div>
 
   <!-- ================= SINGLE ORDERS ================= -->
   <div id="soView" style="margin-top:10px">
@@ -245,6 +250,8 @@
 <div class="bd hide" id="settings">
   <div class="set" id="boxCard">
     <h4>📦 Clients &amp; box rules <span class="hint" style="font-weight:400">(Single orders)</span></h4>
+    <div class="row" style="gap:8px;margin-bottom:8px"><span class="lbl">Warehouse</span><div class="seg whseg" id="whSeg2" style="flex:1"><button data-wh="ramona">Ramona</button><button data-wh="fresno">Fresno</button></div></div>
+    <div class="hint" style="margin:-2px 0 8px">Each warehouse has its own clients, box names and rules. The one picked here is also picked on the main screen.</div>
     <div class="row" style="gap:6px"><select id="cliSel" style="flex:1;min-width:0" title="Client to edit"></select><button id="cliAdd" class="sm">+ Client</button><button id="cliDel" class="sm" title="Delete this client">🗑</button></div>
     <div class="f" style="margin-top:8px"><span>Client name</span><input id="cliName" placeholder="e.g. Kitsch"></div>
 
@@ -274,6 +281,11 @@
     </details>
     <div class="row" style="margin-top:8px"><button id="testSo">Test: read 5 rows</button></div>
     <div class="hint" id="testSoOut" style="white-space:pre-wrap;margin-top:4px"></div>
+  </div>
+  <div class="set">
+    <h4>🧭 Panel</h4>
+    <label style="font-size:12px"><input type="checkbox" id="showBulk"> Show <b>Bulk ship</b> (the Single orders / Bulk ship switch)</label>
+    <div class="hint" style="margin-top:4px">Off = only Single orders is shown. Changes save at once.</div>
   </div>
   <div class="set">
     <h4>🔔 Sound (when a run finishes)</h4>

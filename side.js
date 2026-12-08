@@ -142,6 +142,7 @@ $("soRetry").onclick = async () => { if (so && so.running) return; syncMain(); a
   $("paintOn").onchange = () => { cfg.so.paint = $("paintOn").checked; saveSoon(); };
   window.paintShow = paintShow;
 })();
+$("showBulk").onchange = () => { cfg.showBulk = $("showBulk").checked; saveSoon(); setMode(cfg.showBulk ? mode : "so"); };
 $("ownWin").onchange = () => { cfg.ownWindow = $("ownWin").checked; saveSoon(); };
 
 function openSettings() {
@@ -153,6 +154,7 @@ function openSettings() {
   $("soVal").value = s.value || "Completed"; $("soErr").value = s.errValue || "Error"; $("soAl").value = s.alreadyValue || "Already Fulfilled";
   $("soUrl").value = s.url || ""; $("soToken").value = s.token || "";
   $("soundS").checked = cfg.sound !== false;
+  $("showBulk").checked = !!cfg.showBulk;
   cliEdit = Math.max(0, clients().findIndex((c) => c.name === cfg.so.client)); cliShow();
   $("saveOut").textContent = ""; $("testSoOut").textContent = ""; $("testBulkOut").textContent = "";
 }
@@ -184,8 +186,40 @@ $("closeSet").onclick = closeSettings;
 // The settings page edits them as rows: "1 – [5] units → [box]" … "Above [18] units → [box]".
 const KITSCH_SUB = "shampoo, conditioner => 3 = 12X6X4 ; * = 14x10x6 Box\nbrush => 3 = 12X6X4 ; * = 14x10x6 Box\n504261 => * = 14x10x6 Box\nglazey => * = 14x10x6 Box";
 const KNOWN_BOXES = ["12X6X4", "10x9x4 Box", "12x9x4 Box", "13x10x8_BOX", "14x10x6 Box", "6x6x6 Box"];
+const KNOWN_FRESNO = ["Kitsch 6x6x6", "Kitsch 10x8x3", "Kitsch 12x9x4", "Kitsch 12x9x5"];
+const DEF_CLIENTS = {
+  ramona: () => [{ name: "Kitsch", match: "kitsch", rules: "5 = 12X6X4\n10 = 10x9x4 Box\n18 = 12x9x4 Box\n* = 13x10x8_BOX", sub: KITSCH_SUB }],
+  fresno: () => [{ name: "Kitsch", match: "kitsch", rules: "3 = Kitsch 6x6x6\n10 = Kitsch 10x8x3\n20 = Kitsch 12x9x4\n* = Kitsch 12x9x5", sub: "" }],
+};
+const WH_NAME = { ramona: "Ramona", fresno: "Fresno" };
 let cliEdit = 0, ed = null;
-function clients() { if (!Array.isArray(cfg.so.clients) || !cfg.so.clients.length) cfg.so.clients = [{ name: "Kitsch", match: "kitsch", rules: "5 = 12X6X4\n10 = 10x9x4 Box\n18 = 12x9x4 Box\n* = 13x10x8_BOX", sub: KITSCH_SUB }]; return cfg.so.clients; }
+const curWh = () => (cfg.so.wh === "fresno" ? "fresno" : "ramona");
+function clients() { if (!Array.isArray(cfg.so.clients) || !cfg.so.clients.length) cfg.so.clients = DEF_CLIENTS[curWh()](); return cfg.so.clients; }
+// switch warehouse: the active warehouse's clients live in cfg.so.clients (what the bot uses), the other one waits in cfg.so.whData
+function setWh(w) {
+  if (w !== "fresno") w = "ramona";
+  if (w === curWh()) return whShow();
+  cfg.so.whData = cfg.so.whData || {};
+  cfg.so.whData[curWh()] = { clients: clients(), client: cfg.so.client };
+  const d = cfg.so.whData[w];
+  cfg.so.clients = d && Array.isArray(d.clients) && d.clients.length ? d.clients : DEF_CLIENTS[w]();
+  cfg.so.client = (d && d.client) || cfg.so.clients[0].name;
+  delete cfg.so.whData[w];
+  cfg.so.wh = w;
+  saveCfg(); whShow(); cliMain();
+  if (!$("settings").classList.contains("hide")) { cliEdit = Math.max(0, clients().findIndex((c) => c.name === cfg.so.client)); cliShow(); }
+  if (typeof renderSO === "function") try { renderSO(); } catch {}
+}
+function whShow() {
+  document.querySelectorAll(".whseg button").forEach((b) => b.classList.toggle("on", b.dataset.wh === curWh()));
+}
+document.querySelectorAll("#whSeg button").forEach((b) => (b.onclick = () => setWh(b.dataset.wh)));
+document.querySelectorAll("#whSeg2 button").forEach((b) => (b.onclick = () => {
+  if (b.dataset.wh === curWh()) return;
+  if (qtyBad || subBad.find(Boolean)) { $("saveOut").innerHTML = '<span class="bad">Fix the box rules (⚠ in red) before switching warehouse</span>'; return; }
+  if (isDirty) { cliStore(); }               // edits of this warehouse are kept (and saved with the switch)
+  setWh(b.dataset.wh); $("saveOut").innerHTML = `<span class="ok">Now editing ${WH_NAME[curWh()]} rules</span>`;
+}));
 const subOf = (c) => (c.sub != null ? String(c.sub) : /kitsch/i.test((c.name || "") + " " + (c.match || "")) ? KITSCH_SUB : "");
 // text <-> rows.  rows = [{ max: number, box }, …, { max: null, box }]  (the last one is always "Above")
 function parseTiers(text, sep) {
@@ -278,7 +312,7 @@ function tierEditor(host, rows, onChange) {
   labels();
 }
 function boxList() {
-  const set = new Set(KNOWN_BOXES);
+  const set = new Set(curWh() === "fresno" ? KNOWN_FRESNO : KNOWN_BOXES);
   clients().forEach((c) => { parseTiers(c.rules, /\n/).forEach((r) => r.box && set.add(r.box)); parseSubs(subOf(c)).forEach((x) => x.rows.forEach((r) => r.box && set.add(r.box))); });
   if (ed) { ed.qty.forEach((r) => r.box && set.add(r.box.trim())); }
   $("boxList").innerHTML = [...set].filter(Boolean).map((b) => `<option value="${esc(b)}">`).join("");
@@ -330,13 +364,14 @@ function cliMain() {
   sel.value = cfg.so.client;
   const c = list.find((x) => x.name === cfg.so.client);
   const np = c ? parseSubs(subOf(c)).filter((x) => x.on).length : 0;
-  $("cliInfo").innerHTML = c ? `Boxes: ${esc(tiersSummary(parseTiers(c.rules, /\n/)))}${np ? ` · <span title="${esc(parseSubs(subOf(c)).filter((x) => x.on).map((x) => x.keys + ": " + tiersSummary(x.rows)).join("\n"))}">+ ${np} product rule${np > 1 ? "s" : ""}</span>` : ""}` : "";
+  whShow();
+  $("cliInfo").innerHTML = c ? `<b>${WH_NAME[curWh()]}</b> boxes: ${esc(tiersSummary(parseTiers(c.rules, /\n/)))}${np ? ` · <span title="${esc(parseSubs(subOf(c)).filter((x) => x.on).map((x) => x.keys + ": " + tiersSummary(x.rows)).join("\n"))}">+ ${np} product rule${np > 1 ? "s" : ""}</span>` : ""}` : "";
 }
 // "unsaved changes" marker on the Save bar
 let isDirty = false, drawing = false;
 function dirty() { if (!ed || drawing) return; isDirty = true; $("saveOut").innerHTML = '<span class="warn">● Unsaved changes</span>'; }
 function clean() { isDirty = false; }
-$("settings").addEventListener("input", (e) => { if (e.target.closest(".set")) dirty(); });
+$("settings").addEventListener("input", (e) => { if (e.target.closest(".set") && !["showBulk", "soundS"].includes(e.target.id)) dirty(); });   // those two save at once
 $("cliMain").onchange = () => { cfg.so.client = $("cliMain").value; cliMain(); saveSoon(); };
 $("cliSel").onchange = () => { cliStore(); cliEdit = +$("cliSel").value; cliShow(); };
 $("cliAdd").onclick = () => { cliStore(); clients().push({ name: "New client", match: "", rules: "5 = 12X6X4\n* = 12x9x4 Box", sub: "" }); cliEdit = clients().length - 1; cliShow(); dirty(); $("cliName").select(); };
@@ -375,6 +410,8 @@ function syncMain() {
 }
 // ---------------- mode ----------------
 function setMode(m) {
+  if (!(cfg && cfg.showBulk)) m = "so";            // Bulk ship hidden (⚙ Settings → Panel): always Single orders
+  $("modeSeg").classList.toggle("hide", !(cfg && cfg.showBulk));
   mode = m; try { localStorage.setItem("scb.mode", m); } catch {}
   document.querySelectorAll("#modeSeg button").forEach((b) => b.classList.toggle("on", b.dataset.mode === m));
   $("soView").classList.toggle("hide", m !== "so"); $("bulkView").classList.toggle("hide", m !== "bulk");
@@ -388,7 +425,7 @@ function sigNow() {
   const sh = curSheet();
   return JSON.stringify([sh ? sh.url : "", $("tabSel").value, $("from").value.trim(), $("to").value.trim(), $("count").value.trim(),
     $("soManual").checked ? [$("soId").value, $("soOrd").value, $("soSt").value].join(",").toUpperCase() : "",
-    $("errRun").checked ? "error" : $("checkSel").value, !!cfg.so.reverse, $("cliMain").value]);
+    $("errRun").checked ? "error" : $("checkSel").value, !!cfg.so.reverse, $("cliMain").value, curWh()]);
 }
 const settingsChanged = () => !!(so && !so.sig && !so.running && so.items && so.items.length - so.pos + (so.retry || []).length > 0) ||       // an unfinished run saved by an older version: no way to tell, so a new Start is safer than Continue
   !!(so && so.sig && (so.running || (so.items && so.items.length - so.pos + (so.retry || []).length > 0)) && so.sig !== sigNow());
@@ -611,6 +648,12 @@ $("testBulkSheet").onclick = async () => {
   const r = await send("testSheet", { which: "bulkSheet" });
   $("testBulkSheetOut").innerHTML = r.ok ? `<span class="ok">✓ ${esc(r.sheet)} — columns: ${esc((r.columns || []).join(", "))}${r.version ? ` · script v${r.version}` : ""}</span>` : `<span class="bad">✗ ${esc(r.error)}</span>`;
 };
+const expC = (c) => ({ name: c.name, match: c.match || "", rules: String(c.rules || "").split(/\n/).filter(Boolean), productRules: subOf(c).split(/\n/).filter(Boolean) });
+function whClients(w) {          // the clients of a warehouse (the active one, the stored one, or its defaults)
+  if (w === curWh()) return { clients: clients(), client: cfg.so.client || "" };
+  const d = (cfg.so.whData || {})[w];
+  return d && Array.isArray(d.clients) && d.clients.length ? { clients: d.clients, client: d.client || d.clients[0].name } : { clients: DEF_CLIENTS[w](), client: "Kitsch" };
+}
 $("teamExport").onclick = async () => {
   readSettings(); cliStore(); await saveCfg();
   const pf = (await chrome.storage.local.get("pflags")).pflags || {};
@@ -621,8 +664,10 @@ $("teamExport").onclick = async () => {
     bulkWebAppUrl: cfg.bulkUrl || "", bulkPassword: cfg.bulkToken || "",
     speed: cfg.speed || 4, bulkSpeed: cfg.bulkSpeed || 2, ownWindow: cfg.ownWindow !== false,
     sheets: (cfg.so.sheets || []).map((x) => ({ name: x.name, url: x.url })),
-    client: cfg.so.client || "",
-    clients: clients().map((c) => ({ name: c.name, match: c.match || "", rules: String(c.rules || "").split(/\n/).filter(Boolean), productRules: subOf(c).split(/\n/).filter(Boolean) })),
+    client: whClients("ramona").client || "",
+    clients: whClients("ramona").clients.map(expC),       // = Ramona (older bot versions read this)
+    warehouses: { ramona: { client: whClients("ramona").client, clients: whClients("ramona").clients.map(expC) }, fresno: { client: whClients("fresno").client, clients: whClients("fresno").clients.map(expC) } },
+    showBulk: !!cfg.showBulk,
     completedWord: cfg.so.value || "Completed", errorWord: cfg.so.errValue || "Error", alreadyWord: cfg.so.alreadyValue || "Already Fulfilled", skipCompleted: cfg.so.skipDone !== false,
     bulkSwitches: Object.fromEntries(Object.entries(pf).filter(([k]) => !["shipcubeBot.bulkOn", "shipcubeBot.autogen"].includes(k))),
   };

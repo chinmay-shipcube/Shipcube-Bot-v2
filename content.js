@@ -24,7 +24,7 @@
   const SECTION_TITLE = "decide how each individual order will be packed";
   // =============================================================
 
-  const VERSION = "3.0.5";
+  const VERSION = "3.0.6";
   const LS_AUTO = "shipcubeBot.auto";
   const LS_ROWS = "shipcubeBot.rows";
   const ROW_CHOICES = ["auto", "off", "25", "50", "75", "100", "250", "500", "1000"];
@@ -54,7 +54,7 @@
     const m = (s || "").match(/(\d+(?:\.\d+)?)\s*x\s*(\d+(?:\.\d+)?)\s*x\s*(\d+(?:\.\d+)?)/i);
     return m ? `${+m[1]}x${+m[2]}x${+m[3]}` : null;
   };
-  // the words around the size: "Kitsch 6x6x6" -> "kitsch", "6x6x6 Box" / "13x10x8_BOX" -> "" (so Fresno's "Kitsch 6x6x6" is not mistaken for Ramona's "6x6x6 Box")
+  // the words around the size: "Kitsch 6x6x6" -> "kitsch", "6x6x6 Box" / "13x10x8_BOX" -> "" (a box with other words in its name is not taken for the same box)
   const boxExtra = (s) => norm(String(s || "").replace(/(\d+(?:\.\d+)?)\s*x\s*(\d+(?:\.\d+)?)\s*x\s*(\d+(?:\.\d+)?)/i, " ")).replace(/[^a-z0-9]+/g, " ").replace(/\bbox\b/g, " ").replace(/\s+/g, " ").trim();
   const leafs = (root) =>
     [...root.querySelectorAll("*")].filter((el) => visible(el) && ![...el.children].some((c) => visible(c) && own(c)));

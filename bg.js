@@ -167,6 +167,10 @@ async function getCfg() {
   if (!Array.isArray(out.so.sheets)) out.so.sheets = out.so.ss ? [{ name: "My sheet", url: out.so.ss }] : [];
   if (!Array.isArray(out.so.clients) || !out.so.clients.length) out.so.clients = [{ name: "Kitsch", match: "kitsch", rules: out.so.rules || DEF_RULES }];
   if (!out.so.clients.some((x) => x.name === out.so.client)) out.so.client = out.so.clients[0].name;
+  // v3.0.5 had wrong Fresno box names ("Kitsch 6x6x6"…): change them to ShipHero's names
+  const fixNames = (list) => (list || []).forEach((x) => { if (x && /Kitsch \d/.test(x.rules || "")) x.rules = String(x.rules).replace(/Kitsch (\d+x\d+x\d+)/gi, "$1 Box"); });
+  if (out.so.wh === "fresno") fixNames(out.so.clients);
+  if (out.so.whData && out.so.whData.fresno) fixNames(out.so.whData.fresno.clients);
   return out;
 }
 async function setCfg(c) { await chrome.storage.local.set({ cfg: c }); }

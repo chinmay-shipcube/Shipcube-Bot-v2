@@ -24,7 +24,7 @@
   const SECTION_TITLE = "decide how each individual order will be packed";
   // =============================================================
 
-  const VERSION = "3.0.7";
+  const VERSION = "3.0.8";
   const LS_AUTO = "shipcubeBot.auto";
   const LS_ROWS = "shipcubeBot.rows";
   const ROW_CHOICES = ["auto", "off", "25", "50", "75", "100", "250", "500", "1000"];
@@ -2621,9 +2621,13 @@
   function packages() {
     return [...document.querySelectorAll("div, span, p, button")].filter((el) => visible(el) && /^package\s*\d+$/i.test(ownText(el)) && !el.closest("#shipcube-so"));
   }
+  // the count bubble next to "Package 1": read the bubble ELEMENT (reading the text "Package 112" for 12 units gave 2)
   function packageBadge(pkg) {
     if (!pkg) return null;
-    const m = (pkg.parentElement && pkg.parentElement.innerText || "").replace(/\s+/g, " ").match(/package\s*\d+\s*(\d+)/i);
+    const par = pkg.parentElement; if (!par) return null;
+    const bub = [...par.querySelectorAll("*")].find((e) => e !== pkg && e.childElementCount === 0 && visible(e) && /^\d+$/.test((e.textContent || "").trim()));
+    if (bub) return parseInt(bub.textContent.trim(), 10);
+    const m = (par.innerText || "").replace(/\s+/g, " ").match(/package\s*\d+\s+(\d+)/i);      // fallback: needs a space after "Package 1"
     return m ? parseInt(m[1], 10) : null;
   }
   function bulkShipFlag(root) {
@@ -2877,9 +2881,11 @@
     // total units in the package
     const s = soSides();
     const badge = packageBadge(packages()[0]);
-    const units = badge || s.rightUnits;
+    let units = badge || s.rightUnits;
     if (!units) return soDone({ ok: false, msg: "couldn't read how many units are in the package" });
-    if (badge && s.rightUnits && !s.rightUnknown && badge !== s.rightUnits) soChip(`package says ${badge}, items add up to ${s.rightUnits} — using ${badge}`);
+    if (planUnits && units !== planUnits && !s.rightUnknown && s.rightUnits === planUnits) {     // left count + right items agree: trust them over the bubble
+      soChip(`package bubble says ${units}, items add up to ${planUnits} — using ${planUnits}`); units = planUnits;
+    } else if (badge && s.rightUnits && !s.rightUnknown && badge !== s.rightUnits) soChip(`package says ${badge}, items add up to ${s.rightUnits} — using ${badge}`);
 
     // box by quantity (checked again now that everything is in the package)
     const planned = boxPlan(units, seenItems.concat(soItemTexts()));

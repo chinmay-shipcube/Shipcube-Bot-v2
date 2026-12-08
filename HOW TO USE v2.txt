@@ -21,7 +21,7 @@ SINGLE ORDERS  (tab "Single orders" in the panel)
     Columns (letters) : Order Id = PR, Order Number = PS, Status = PT   (change for each new block)
     Write in Status   : Completed
     Box rules         : 5 = 12X6X4 / 10 = 10x9x4 Box / 18 = 12x9x4 Box / * = 13x10x8_BOX   (1-5, 6-10, 11-18, 19+)
-    Fresno (switch Warehouse at the top of the panel): 3 = Kitsch 6X6X6 / 10 = Kitsch 10x8x3 / 20 = 12x9x4 Box / * = Kitsch 12x9x5
+    Fresno (switch Warehouse at the top of the panel): 3 = Kitsch 6X6X6 / 10 = Kitsch 10x8x3 / 20 = Kitsch 12X6X4 / * = Kitsch 12x9x5
     Change them in ⚙ Settings → Clients & box rules: one row per box ("1 – 5 units → 12X6X4"), + Add row / ✕ to remove,
     the last row is "Above N units". Product rules (shampoo, brush, a SKU…) are edited the same way below it. Click Save.
     "Test: read 5 rows" shows what the bot sees.

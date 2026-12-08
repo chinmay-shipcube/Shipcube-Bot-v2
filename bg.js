@@ -167,8 +167,9 @@ async function getCfg() {
   if (!Array.isArray(out.so.sheets)) out.so.sheets = out.so.ss ? [{ name: "My sheet", url: out.so.ss }] : [];
   if (!Array.isArray(out.so.clients) || !out.so.clients.length) out.so.clients = [{ name: "Kitsch", match: "kitsch", rules: out.so.rules || DEF_RULES }];
   if (!out.so.clients.some((x) => x.name === out.so.client)) out.so.client = out.so.clients[0].name;
-  // v3.0.5 had wrong Fresno box names ("Kitsch 6x6x6"…): change them to ShipHero's names
-  const fixNames = (list) => (list || []).forEach((x) => { if (x && /Kitsch \d/.test(x.rules || "")) x.rules = String(x.rules).replace(/Kitsch (\d+x\d+x\d+)/gi, "$1 Box"); });
+  // the Fresno defaults saved by v3.0.5 / v3.0.6 -> ShipHero's real Fresno names (only the untouched defaults are changed)
+  const OLD_FRESNO = ["3 = Kitsch 6x6x6\n10 = Kitsch 10x8x3\n20 = Kitsch 12x9x4\n* = Kitsch 12x9x5", "3 = 6x6x6 Box\n10 = 10x8x3 Box\n20 = 12x9x4 Box\n* = 12x9x5 Box"];
+  const fixNames = (list) => (list || []).forEach((x) => { if (x && OLD_FRESNO.includes(String(x.rules || "").trim())) x.rules = "3 = Kitsch 6X6X6\n10 = Kitsch 10x8x3\n20 = 12x9x4 Box\n* = Kitsch 12x9x5"; });
   if (out.so.wh === "fresno") fixNames(out.so.clients);
   if (out.so.whData && out.so.whData.fresno) fixNames(out.so.whData.fresno.clients);
   return out;

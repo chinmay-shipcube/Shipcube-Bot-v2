@@ -186,10 +186,10 @@ $("closeSet").onclick = closeSettings;
 // The settings page edits them as rows: "1 – [5] units → [box]" … "Above [18] units → [box]".
 const KITSCH_SUB = "shampoo, conditioner => 3 = 12X6X4 ; * = 14x10x6 Box\nbrush => 3 = 12X6X4 ; * = 14x10x6 Box\n504261 => * = 14x10x6 Box\nglazey => * = 14x10x6 Box";
 const KNOWN_BOXES = ["12X6X4", "10x9x4 Box", "12x9x4 Box", "13x10x8_BOX", "14x10x6 Box", "6x6x6 Box"];
-const KNOWN_FRESNO = ["6x6x6 Box", "10x8x3 Box", "12x9x4 Box", "12x9x5 Box"];
+const KNOWN_FRESNO = ["Kitsch 6X6X6", "Kitsch 10x8x3", "12x9x4 Box", "Kitsch 12x9x5", "Kitsch 12X6X4"];
 const DEF_CLIENTS = {
   ramona: () => [{ name: "Kitsch", match: "kitsch", rules: "5 = 12X6X4\n10 = 10x9x4 Box\n18 = 12x9x4 Box\n* = 13x10x8_BOX", sub: KITSCH_SUB }],
-  fresno: () => [{ name: "Kitsch", match: "kitsch", rules: "3 = 6x6x6 Box\n10 = 10x8x3 Box\n20 = 12x9x4 Box\n* = 12x9x5 Box", sub: "" }],
+  fresno: () => [{ name: "Kitsch", match: "kitsch", rules: "3 = Kitsch 6X6X6\n10 = Kitsch 10x8x3\n20 = 12x9x4 Box\n* = Kitsch 12x9x5", sub: "" }],
 };
 const WH_NAME = { ramona: "Ramona", fresno: "Fresno" };
 let cliEdit = 0, ed = null;

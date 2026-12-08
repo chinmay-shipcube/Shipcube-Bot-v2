@@ -24,7 +24,7 @@
   const SECTION_TITLE = "decide how each individual order will be packed";
   // =============================================================
 
-  const VERSION = "3.0.3";
+  const VERSION = "3.0.4";
   const LS_AUTO = "shipcubeBot.auto";
   const LS_ROWS = "shipcubeBot.rows";
   const ROW_CHOICES = ["auto", "off", "25", "50", "75", "100", "250", "500", "1000"];
@@ -2718,7 +2718,7 @@
     return out;
   }
   const boxVol = (b) => { const m = String(b || "").match(/(\d+(?:\.\d+)?)\s*[x*×]\s*(\d+(?:\.\d+)?)\s*[x*×]\s*(\d+(?:\.\d+)?)/i); return m ? m[1] * m[2] * m[3] : 0; };
-  // Kitsch product rules - built in (not editable): words or a SKU => units = box ; * = box
+  // Kitsch product rules - default (editable in ⚙ Settings → Product rules): words or a SKU => units = box ; * = box
   const KITSCH_SUB = "shampoo, conditioner => 3 = 12X6X4 ; * = 14x10x6 Box\nbrush => 3 = 12X6X4 ; * = 14x10x6 Box\n504261 => * = 14x10x6 Box\nglazey => * = 14x10x6 Box";
   // sub: lines like  "shampoo, conditioner => 3 = 12x6x4 Box ; * = 14x10x6 Box"  (# = switched off). Returns the biggest matching box.
   function soSubBox(units, sub, items) {
@@ -2828,9 +2828,10 @@
     soStage("pack", `row ${it.row} · packing items…`);
     const seenItems = soItemTexts();                 // names / SKUs while the items are still on the left
     const isKitsch = /kitsch/i.test(job.client || "");
+    const subText = job.sub != null ? String(job.sub) : (isKitsch ? KITSCH_SUB : "");   // product rules from ⚙ Settings (built-in Kitsch ones if never edited)
     const boxPlan = (units, items) => {                // box by quantity (+ Kitsch product rules: the bigger box wins)
       let box = soBoxFor(units, job.rules), why = "";
-      if (isKitsch) { const sr = soSubBox(units, KITSCH_SUB, items); if (sr && (!box || boxVol(sr.box) >= boxVol(box))) { box = sr.box; why = sr.why; } }
+      if (subText) { const sr = soSubBox(units, subText, items); if (sr && (!box || boxVol(sr.box) >= boxVol(box))) { box = sr.box; why = sr.why; } }
       return { box, why };
     };
     // ShipHero can buy the label the moment the LAST item lands in the package, and then the box is locked.

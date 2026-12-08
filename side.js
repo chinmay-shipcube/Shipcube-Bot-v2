@@ -171,19 +171,157 @@ function showSteps() {
   $("steps").classList.toggle("hide", set || mode !== "so"); $("bsteps").classList.toggle("hide", set || mode !== "bulk");
   $("gear").textContent = set ? "← Back" : "⚙ Settings";
 }
-function closeSettings() { $("settings").classList.add("hide"); $("main").classList.remove("hide"); showSteps(); fillMain(); }
+function closeSettings() {
+  if (isDirty && !$("closeSet").dataset.armed) { $("closeSet").dataset.armed = "1"; $("saveOut").innerHTML = '<span class="warn">● Unsaved changes — click Save, or Back again to throw them away</span>'; setTimeout(() => delete $("closeSet").dataset.armed, 4000); return; }
+  delete $("closeSet").dataset.armed; isDirty = false;
+  $("settings").classList.add("hide"); $("main").classList.remove("hide"); showSteps(); fillMain(); }
 
 $("gear").onclick = () => ($("settings").classList.contains("hide") ? openSettings() : closeSettings());
 $("closeSet").onclick = closeSettings;
 // ---------------- clients (each with its own box rules) ----------------
-let cliEdit = 0;
-function clients() { if (!Array.isArray(cfg.so.clients) || !cfg.so.clients.length) cfg.so.clients = [{ name: "Kitsch", match: "kitsch", rules: "5 = 12X6X4\n10 = 10x9x4 Box\n18 = 12x9x4 Box\n* = 13x10x8_BOX" }]; return cfg.so.clients; }
-function cliStore() { const c = clients()[cliEdit]; if (!c) return; c.name = $("cliName").value.trim() || c.name || "Client"; c.rules = $("soRules").value.trim(); }
+// Stored as text (same format the bot always used):  rules "5 = 12X6X4\n10 = …\n* = 13x10x8_BOX"
+//   sub (product rules) "shampoo, conditioner => 3 = 12X6X4 ; * = 14x10x6 Box" one per line, "# " in front = switched off
+// The settings page edits them as rows: "1 – [5] units → [box]" … "Above [18] units → [box]".
+const KITSCH_SUB = "shampoo, conditioner => 3 = 12X6X4 ; * = 14x10x6 Box\nbrush => 3 = 12X6X4 ; * = 14x10x6 Box\n504261 => * = 14x10x6 Box\nglazey => * = 14x10x6 Box";
+const KNOWN_BOXES = ["12X6X4", "10x9x4 Box", "12x9x4 Box", "13x10x8_BOX", "14x10x6 Box", "6x6x6 Box"];
+let cliEdit = 0, ed = null;
+function clients() { if (!Array.isArray(cfg.so.clients) || !cfg.so.clients.length) cfg.so.clients = [{ name: "Kitsch", match: "kitsch", rules: "5 = 12X6X4\n10 = 10x9x4 Box\n18 = 12x9x4 Box\n* = 13x10x8_BOX", sub: KITSCH_SUB }]; return cfg.so.clients; }
+const subOf = (c) => (c.sub != null ? String(c.sub) : /kitsch/i.test((c.name || "") + " " + (c.match || "")) ? KITSCH_SUB : "");
+// text <-> rows.  rows = [{ max: number, box }, …, { max: null, box }]  (the last one is always "Above")
+function parseTiers(text, sep) {
+  const rows = [];
+  let above = null;
+  String(text || "").split(sep).map((l) => l.trim()).filter(Boolean).forEach((l) => {
+    const m = l.match(/^(\d+|\*)\s*=\s*(.*)$/); if (!m) return;
+    if (m[1] === "*") above = m[2].trim(); else rows.push({ max: parseInt(m[1], 10), box: m[2].trim() });
+  });
+  rows.sort((a, b) => a.max - b.max);
+  rows.push({ max: null, box: above || "" });
+  return rows;
+}
+const tiersText = (rows, sep) => rows.filter((r) => r.box.trim()).map((r) => `${r.max == null ? "*" : r.max} = ${r.box.trim()}`).join(sep);
+function parseSubs(text) {
+  return String(text || "").split(/\n/).map((l) => l.trim()).filter((l) => l.replace(/^#\s*/, "").includes("=>")).map((l) => {
+    const on = !l.startsWith("#"); const [kw, r] = l.replace(/^#\s*/, "").split("=>");
+    return { on, keys: kw.trim(), rows: parseTiers(r, /;/) };
+  });
+}
+const subsText = (subs) => subs.filter((x) => x.keys.trim() && x.rows.some((r) => r.box.trim())).map((x) => `${x.on ? "" : "# "}${x.keys.trim()} => ${tiersText(x.rows, " ; ")}`).join("\n");
+// "1–5 → 12X6X4 · 6–10 → … · above 18 → …"
+function tiersSummary(rows) {
+  let from = 1; const out = [];
+  rows.forEach((r) => {
+    if (!r.box.trim()) return;
+    if (r.max == null) out.push(`${from === 1 ? "any qty" : "above " + (from - 1)} → ${r.box}`);
+    else { out.push(`${from === r.max ? from : from + "–" + r.max} → ${r.box}`); from = r.max + 1; }
+  });
+  return out.join(" · ");
+}
+// problems in a row list ("" = fine)
+function tiersProblem(rows) {
+  let prev = 0;
+  for (const r of rows) {
+    if (r.max == null) break;
+    if (!Number.isInteger(r.max) || r.max < 1) return "every row needs a number of units";
+    if (r.max <= prev) return `the rows must go up: ${r.max} comes after ${prev}`;
+    if (!r.box.trim()) return `pick a box for ${prev + 1}–${r.max} units`;
+    prev = r.max;
+  }
+  return "";
+}
+// one editable row list (used for the quantity rules AND each product rule)
+function tierEditor(host, rows, onChange) {
+  host.innerHTML = "";
+  const box = document.createElement("div"); box.className = "tiers"; host.appendChild(box);
+  const lastMax = () => { const n = rows.filter((r) => r.max != null); return n.length ? n[n.length - 1].max : 0; };
+  const labels = () => {                       // refresh the "6 –" labels and the Above number without re-drawing (keeps the cursor)
+    let from = 1;
+    [...box.children].forEach((el, i) => {
+      const r = rows[i];
+      if (r.max == null) { const a = el.querySelector(".mx"); if (a && document.activeElement !== a) a.value = lastMax() || ""; el.querySelector(".rng").textContent = rows.length === 1 ? "Any number of" : "Above"; }
+      else { el.querySelector(".rng").textContent = `${from} –`; from = (Number.isInteger(r.max) ? r.max : from) + 1; }
+    });
+    const bad = tiersProblem(rows);
+    [...box.querySelectorAll(".mx")].forEach((x) => x.classList.remove("err"));
+    if (bad) { let prev = 0; rows.forEach((r, i) => { if (r.max == null) return; if (!Number.isInteger(r.max) || r.max <= prev) box.children[i].querySelector(".mx").classList.add("err"); prev = Number.isInteger(r.max) ? r.max : prev; }); }
+    onChange(bad);
+  };
+  rows.forEach((r, i) => {
+    const el = document.createElement("div"); el.className = "tier" + (r.max == null ? " above" : "");
+    const last = r.max == null;
+    el.innerHTML = `<span class="rng"></span>` +
+      (last && rows.length === 1 ? "" : `<input class="mx" type="number" min="1" step="1" inputmode="numeric" placeholder="${last ? "0" : "units"}" title="${last ? "Type the number: it becomes “Above N” and the row above ends at N" : "Up to this many units"}">`) +
+      `<span class="u">units</span><span class="ar">→</span><input class="bx" list="boxList" placeholder="${last ? "box (empty = stop with an error)" : "box name"}" spellcheck="false">` +
+      (last ? `<span class="xs"></span>` : `<button class="x" title="Remove this row">✕</button>`);
+    const mx = el.querySelector(".mx"), bx = el.querySelector(".bx");
+    if (mx) mx.value = last ? lastMax() || "" : r.max;
+    bx.value = r.box;
+    if (mx) mx.oninput = () => {
+      const v = parseInt(mx.value, 10);
+      if (last) { const prev = rows.filter((x) => x.max != null).pop(); if (prev && !isNaN(v)) prev.max = v; const pm = box.children[rows.indexOf(prev)]; if (pm) pm.querySelector(".mx").value = isNaN(v) ? "" : v; }
+      else r.max = isNaN(v) ? NaN : v;
+      labels();
+    };
+    bx.oninput = () => { r.box = bx.value; labels(); };
+    const x = el.querySelector(".x");
+    if (x) x.onclick = () => { rows.splice(i, 1); tierEditor(host, rows, onChange); };
+    box.appendChild(el);
+  });
+  const add = document.createElement("button"); add.className = "sm"; add.textContent = "+ Add row";
+  add.title = "Adds a row before “Above”";
+  add.onclick = () => {
+    const m = lastMax(); rows.splice(rows.length - 1, 0, { max: m + 5, box: "" });
+    tierEditor(host, rows, onChange);
+    const ins = host.querySelectorAll(".tier:not(.above) .bx"); if (ins.length) ins[ins.length - 1].focus();
+  };
+  host.appendChild(add);
+  labels();
+}
+function boxList() {
+  const set = new Set(KNOWN_BOXES);
+  clients().forEach((c) => { parseTiers(c.rules, /\n/).forEach((r) => r.box && set.add(r.box)); parseSubs(subOf(c)).forEach((x) => x.rows.forEach((r) => r.box && set.add(r.box))); });
+  if (ed) { ed.qty.forEach((r) => r.box && set.add(r.box.trim())); }
+  $("boxList").innerHTML = [...set].filter(Boolean).map((b) => `<option value="${esc(b)}">`).join("");
+}
+let qtyBad = "", subBad = [];
+function rulesMsg() {
+  const msg = qtyBad ? `Box by quantity: ${qtyBad}` : subBad.find(Boolean) || "";
+  $("rulesMsg").innerHTML = msg ? `<span class="bad">⚠ ${esc(msg)}</span>` : `<span class="ok">✓</span> ${esc(tiersSummary(ed.qty))}`;
+}
+function drawSubs() {
+  const host = $("subRules"); host.innerHTML = ""; subBad = [];
+  if (!ed.subs.length) host.innerHTML = '<div class="hint" style="margin:2px 0 6px">No product rules — the box is chosen by quantity only.</div>';
+  ed.subs.forEach((x, i) => {
+    const card = document.createElement("div"); card.className = "prule" + (x.on ? "" : " off");
+    card.innerHTML = `<div class="row" style="gap:6px;flex-wrap:nowrap"><label title="Switch this rule on/off"><input type="checkbox" class="on"></label>
+      <input class="kw" placeholder="words or SKUs, e.g. shampoo, conditioner, 504261" spellcheck="false" style="flex:1;min-width:0"><button class="x" title="Delete this product rule">🗑</button></div><div class="pt"></div>`;
+    card.querySelector(".on").checked = x.on;
+    card.querySelector(".kw").value = x.keys;
+    card.querySelector(".on").onchange = (e) => { x.on = e.target.checked; card.classList.toggle("off", !x.on); dirty(); };
+    card.querySelector(".kw").oninput = (e) => { x.keys = e.target.value; dirty(); };
+    card.querySelector(".x").onclick = () => { ed.subs.splice(i, 1); drawSubs(); dirty(); };
+    tierEditor(card.querySelector(".pt"), x.rows, (bad) => { subBad[i] = bad ? `Product rule “${x.keys || "?"}”: ${bad}` : ""; rulesMsg(); dirty(); });
+    host.appendChild(card);
+  });
+  rulesMsg();
+}
 function cliShow() {
   const list = clients(); if (cliEdit >= list.length) cliEdit = 0;
   $("cliSel").innerHTML = list.map((c, i) => `<option value="${i}">${esc(c.name)}</option>`).join("");
   $("cliSel").value = String(cliEdit);
-  const c = list[cliEdit]; $("cliName").value = c.name || ""; $("soRules").value = c.rules || "";
+  const c = list[cliEdit]; $("cliName").value = c.name || "";
+  ed = { qty: parseTiers(c.rules, /\n/), subs: parseSubs(subOf(c)) };
+  drawing = true;
+  boxList();
+  tierEditor($("qtyRules"), ed.qty, (bad) => { qtyBad = bad; rulesMsg(); dirty(); });
+  drawSubs();
+  drawing = false; clean();
+}
+function cliStore() {
+  const c = clients()[cliEdit]; if (!c || !ed) return;
+  c.name = $("cliName").value.trim() || c.name || "Client";
+  c.rules = tiersText(ed.qty, "\n");
+  c.sub = subsText(ed.subs);
 }
 function cliMain() {
   const list = clients(); const sel = $("cliMain");
@@ -191,26 +329,32 @@ function cliMain() {
   if (!list.some((c) => c.name === cfg.so.client)) cfg.so.client = list[0].name;
   sel.value = cfg.so.client;
   const c = list.find((x) => x.name === cfg.so.client);
-  $("cliInfo").innerHTML = c ? `Boxes: ${esc((c.rules || "").split(/\n/).filter(Boolean).map((l) => l.replace(/\s*=\s*/, " → ").replace(/^\*/, "more")).join(" · "))}` : "";
+  const np = c ? parseSubs(subOf(c)).filter((x) => x.on).length : 0;
+  $("cliInfo").innerHTML = c ? `Boxes: ${esc(tiersSummary(parseTiers(c.rules, /\n/)))}${np ? ` · <span title="${esc(parseSubs(subOf(c)).filter((x) => x.on).map((x) => x.keys + ": " + tiersSummary(x.rows)).join("\n"))}">+ ${np} product rule${np > 1 ? "s" : ""}</span>` : ""}` : "";
 }
+// "unsaved changes" marker on the Save bar
+let isDirty = false, drawing = false;
+function dirty() { if (!ed || drawing) return; isDirty = true; $("saveOut").innerHTML = '<span class="warn">● Unsaved changes</span>'; }
+function clean() { isDirty = false; }
+$("settings").addEventListener("input", (e) => { if (e.target.closest(".set")) dirty(); });
 $("cliMain").onchange = () => { cfg.so.client = $("cliMain").value; cliMain(); saveSoon(); };
 $("cliSel").onchange = () => { cliStore(); cliEdit = +$("cliSel").value; cliShow(); };
-$("cliAdd").onclick = () => { cliStore(); clients().push({ name: "New client", match: "", rules: "3 = 6x6x6 Box\n* = 12x9x4 Box" }); cliEdit = clients().length - 1; cliShow(); $("cliName").select(); };
+$("cliAdd").onclick = () => { cliStore(); clients().push({ name: "New client", match: "", rules: "5 = 12X6X4\n* = 12x9x4 Box", sub: "" }); cliEdit = clients().length - 1; cliShow(); dirty(); $("cliName").select(); };
+$("subAdd").onclick = () => { ed.subs.push({ on: true, keys: "", rows: [{ max: 3, box: "" }, { max: null, box: "" }] }); drawSubs(); dirty(); const k = $("subRules").querySelectorAll(".kw"); k[k.length - 1].focus(); };
 $("cliDel").onclick = () => {
   if (clients().length < 2) { $("saveOut").innerHTML = '<span class="bad">Keep at least one client</span>'; return; }
   if (!$("cliDel").dataset.armed) { $("cliDel").dataset.armed = "1"; $("cliDel").textContent = "Delete?"; setTimeout(() => { delete $("cliDel").dataset.armed; $("cliDel").textContent = "🗑"; }, 3000); return; }
-  clients().splice(cliEdit, 1); cliEdit = 0; cliShow();
+  clients().splice(cliEdit, 1); cliEdit = 0; cliShow(); dirty();
 };
 $("saveSet").onclick = async () => {
+  if (qtyBad || subBad.find(Boolean)) { $("saveOut").innerHTML = `<span class="bad">Not saved — fix the box rules first (⚠ in red)</span>`; $("boxCard").scrollIntoView({ block: "start", behavior: "smooth" }); return; }
   readSettings(); cliStore();
   for (const c of clients()) {
-    const bad = (c.rules || "").split(/\n/).filter((l) => l.trim() && !/^\s*(\d+|\*)\s*=\s*\S/.test(l));
-    if (bad.length) { $("saveOut").innerHTML = `<span class="bad">${esc(c.name)}: box rule not understood: “${esc(bad[0])}”</span>`; return; }
-    if (!(c.rules || "").trim()) { $("saveOut").innerHTML = `<span class="bad">${esc(c.name)}: add at least one box rule</span>`; return; }
+    if (!parseTiers(c.rules, /\n/).some((r) => r.box)) { $("saveOut").innerHTML = `<span class="bad">${esc(c.name)}: add at least one box</span>`; return; }
   }
   const names = clients().map((c) => c.name.toLowerCase());
   if (new Set(names).size !== names.length) { $("saveOut").innerHTML = '<span class="bad">Two clients have the same name</span>'; return; }
-  await saveCfg(); cliShow(); $("saveOut").innerHTML = '<span class="ok">Saved ✓</span>';
+  await saveCfg(); cliShow(); cliMain(); $("saveOut").innerHTML = '<span class="ok">Saved ✓</span>';
 };
 $("testBulk").onclick = async () => { readSettings(); await saveCfg(); $("testBulkOut").textContent = "…"; const r = await send("testSheet", { which: "bulk" }); $("testBulkOut").innerHTML = !r.ok ? `<span class="bad">✗ ${esc(r.error)}</span>` : r.version >= 11 ? `<span class="ok">✓ Connected — script v${r.version} (up to date)</span>` : `<span class="bad">Connected, but the script is OLD (${r.version ? "v" + r.version : "before v11"}). Update it — steps below.</span>`; $("howTo").open = !(r.ok && r.version >= 11); };
 $("testSo").onclick = async () => {
@@ -478,7 +622,7 @@ $("teamExport").onclick = async () => {
     speed: cfg.speed || 4, bulkSpeed: cfg.bulkSpeed || 2, ownWindow: cfg.ownWindow !== false,
     sheets: (cfg.so.sheets || []).map((x) => ({ name: x.name, url: x.url })),
     client: cfg.so.client || "",
-    clients: clients().map((c) => ({ name: c.name, match: c.match || "", rules: String(c.rules || "").split(/\n/).filter(Boolean) })),
+    clients: clients().map((c) => ({ name: c.name, match: c.match || "", rules: String(c.rules || "").split(/\n/).filter(Boolean), productRules: subOf(c).split(/\n/).filter(Boolean) })),
     completedWord: cfg.so.value || "Completed", errorWord: cfg.so.errValue || "Error", alreadyWord: cfg.so.alreadyValue || "Already Fulfilled", skipCompleted: cfg.so.skipDone !== false,
     bulkSwitches: Object.fromEntries(Object.entries(pf).filter(([k]) => !["shipcubeBot.bulkOn", "shipcubeBot.autogen"].includes(k))),
   };

@@ -85,6 +85,27 @@
   .hint b{color:var(--ink)}
   a{color:var(--blue)}
   .hide{display:none!important}
+  .sub-h{margin:12px 0 6px;font:700 11px "Segoe UI",sans-serif;text-transform:uppercase;letter-spacing:.5px;color:var(--mute)}
+  .sub-h span{text-transform:none;letter-spacing:0;font-weight:400;margin-left:4px}
+  .tiers{display:flex;flex-direction:column;gap:5px;margin-bottom:6px}
+  .tier{display:grid;grid-template-columns:auto 56px auto auto 1fr 26px;gap:6px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:7px;padding:5px 6px}
+  .tier.above{border-style:dashed}
+  .tier.above:not(:has(.mx)){grid-template-columns:auto auto auto 1fr 26px}
+  .tier .rng{font-size:12px;font-weight:600;color:var(--ink);min-width:40px;text-align:right;white-space:nowrap}
+  .tier .mx{width:56px;text-align:center;font-weight:700;padding:5px 4px}
+  .tier .mx.err,.tier .bx.err{border-color:var(--red);box-shadow:0 0 0 2px var(--badbg)}
+  .tier .u{font-size:11.5px;color:var(--mute)}.tier .ar{color:var(--blue);font-weight:700}
+  .tier .bx{width:100%;min-width:0;font-weight:600}
+  .tier .x,.prule .x{padding:3px 0;width:26px;border:0;background:transparent;color:var(--mute);font-size:13px}
+  .tier .x:hover,.prule .x:hover{color:var(--red)}
+  button.sm{padding:5px 10px;font-size:12px}
+  .prule{border:1px solid var(--line);border-radius:8px;padding:7px;margin-bottom:8px;background:var(--soft)}
+  .prule .pt{margin-top:6px}.prule .kw{font-weight:600}
+  .prule.off{opacity:.55}
+  .rulesum{margin-top:10px;font-size:11.5px;color:var(--mute);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px 8px}
+  .savebar{position:sticky;bottom:0;background:var(--card);margin:0 -12px -12px;padding:10px 12px;border-top:1px solid var(--line);box-shadow:0 -3px 8px rgba(0,0,0,.08);z-index:3}
+  .savebar #saveSet{min-width:90px}
+
   .foot{font-size:11px;color:var(--mute);text-align:center;margin-top:6px}
 </style>
 <script src="theme.js"></script>
@@ -222,26 +243,24 @@
 
 <!-- ================= SETTINGS ================= -->
 <div class="bd hide" id="settings">
-  <div class="set">
-    <h4>Single orders sheet — web app</h4>
-    <div class="f"><span>Web app link</span><input id="cUrl" placeholder="https://script.google.com/macros/s/…/exec"></div>
-    <div class="f"><span>Password</span><input id="cToken" placeholder="shipcube"></div>
-    <div class="row"><button id="testBulk">Test connection</button><span class="hint" id="testBulkOut"></span></div>
-    <h4 style="margin-top:14px">Bulk Ship sheet — web app</h4>
-    <div class="hint" style="margin-bottom:4px">The sheet with the Bulk Ship batch links / Batch IDs / PDF links (Generate all, Download all, batch rows). Kept separate from Single orders.</div>
-    <div class="f"><span>Web app link</span><input id="bUrl" placeholder="https://script.google.com/macros/s/…/exec"></div>
-    <div class="f"><span>Password</span><input id="bToken" placeholder="shipcube"></div>
-    <div class="row"><button id="testBulkSheet">Test connection</button><span class="hint" id="testBulkSheetOut"></span></div>
-    <details id="howTo" style="margin-top:8px"><summary class="hint" style="cursor:pointer"><b>How to update the script</b> (when the bot says it's old)</summary>
-      <ol class="hint" style="margin:6px 0 0 16px;padding:0;line-height:1.55">
-        <li>Open the Google Sheet whose <b>Extensions › Apps Script</b> made the web app link above (the link starts with the same <i>…/macros/s/…</i>).</li>
-        <li>In the editor: select everything (Ctrl+A), delete, paste the whole <b>ShipCube Sheet Script.gs.txt</b> from the <b>ShipCube Bot v2</b> folder. Click 💾 Save.</li>
-        <li><b>Deploy › Manage deployments</b> › click the ✎ pencil › <b>Version: New version</b> › <b>Deploy</b>. (Saving alone is not enough, and “New deployment” would make a NEW link.)</li>
-        <li>Allow the permissions if Google asks, then click <b>Test connection</b> here — it should say <b>script v11</b>.</li>
-      </ol></details>
+  <div class="set" id="boxCard">
+    <h4>📦 Clients &amp; box rules <span class="hint" style="font-weight:400">(Single orders)</span></h4>
+    <div class="row" style="gap:6px"><select id="cliSel" style="flex:1;min-width:0" title="Client to edit"></select><button id="cliAdd" class="sm">+ Client</button><button id="cliDel" class="sm" title="Delete this client">🗑</button></div>
+    <div class="f" style="margin-top:8px"><span>Client name</span><input id="cliName" placeholder="e.g. Kitsch"></div>
+
+    <div class="sub-h">Box by quantity <span>total units in the package</span></div>
+    <div id="qtyRules"></div>
+
+    <div class="sub-h" style="margin-top:14px">Product rules <span>these products get this box instead, if it's bigger</span></div>
+    <div id="subRules"></div>
+    <button id="subAdd" class="sm">+ Add product rule</button>
+    <div class="hint" style="margin-top:6px">Words match the product name (e.g. <b>shampoo</b>), numbers match the SKU (e.g. <b>504261</b>). Untick a rule to switch it off without deleting it.</div>
+
+    <div class="rulesum" id="rulesMsg"></div>
+    <datalist id="boxList"></datalist>
   </div>
   <div class="set">
-    <h4>Single orders sheet</h4>
+    <h4>📝 What the bot writes in Status</h4>
     <div class="hint" style="margin-bottom:6px">Nothing to set up: the bot uses the Google Sheet tab you have <b>open</b> in this window and finds the
       <b>Order Id / Order Number / Status</b> headings itself (the right-most block that has orders in your rows).</div>
     <div class="f" style="margin-top:8px"><span>Write in Status</span><input id="soVal" placeholder="Completed"></div>
@@ -257,21 +276,31 @@
     <div class="hint" id="testSoOut" style="white-space:pre-wrap;margin-top:4px"></div>
   </div>
   <div class="set">
-    <h4>Sound (when a run finishes)</h4>
+    <h4>🔔 Sound (when a run finishes)</h4>
     <label style="font-size:12px"><input type="checkbox" id="soundS"> 🔊 Play the sound</label>
     <div class="row" style="margin-top:8px;gap:6px"><button id="testNotify">🔔 Test notification</button><button id="stopSound">■ Stop sound</button><span class="hint" id="notifyOut"></span></div>
     <div class="hint" style="margin-top:4px">The Chrome notification always shows; only the sound can be switched off. Changes save at once. If no pop-up shows, check Windows Settings › Notifications and Chrome's notification setting.</div>
   </div>
   <div class="set">
-    <h4>Clients &amp; box rules (Single orders)</h4>
-    <div class="row" style="gap:6px"><select id="cliSel" style="flex:1;min-width:0"></select><button id="cliAdd">+ Add client</button><button id="cliDel" title="Delete this client">🗑</button></div>
-    <div class="f" style="margin-top:8px"><span>Client name</span><input id="cliName" placeholder="e.g. Kitsch"></div>
-    <div class="lbl" style="margin:8px 0 4px">Box rules (total units = box)</div>
-    <textarea id="soRules" rows="4"></textarea>
-    <div class="hint">One per line: <b>3 = 6x6x6 Box</b> means up to 3 units. <b>* = …</b> is everything above.</div>
+    <h4>🔗 Single orders sheet — web app</h4>
+    <div class="f"><span>Web app link</span><input id="cUrl" placeholder="https://script.google.com/macros/s/…/exec"></div>
+    <div class="f"><span>Password</span><input id="cToken" placeholder="shipcube"></div>
+    <div class="row"><button id="testBulk">Test connection</button><span class="hint" id="testBulkOut"></span></div>
+    <h4 style="margin-top:14px">🔗 Bulk Ship sheet — web app</h4>
+    <div class="hint" style="margin-bottom:4px">The sheet with the Bulk Ship batch links / Batch IDs / PDF links (Generate all, Download all, batch rows). Kept separate from Single orders.</div>
+    <div class="f"><span>Web app link</span><input id="bUrl" placeholder="https://script.google.com/macros/s/…/exec"></div>
+    <div class="f"><span>Password</span><input id="bToken" placeholder="shipcube"></div>
+    <div class="row"><button id="testBulkSheet">Test connection</button><span class="hint" id="testBulkSheetOut"></span></div>
+    <details id="howTo" style="margin-top:8px"><summary class="hint" style="cursor:pointer"><b>How to update the script</b> (when the bot says it's old)</summary>
+      <ol class="hint" style="margin:6px 0 0 16px;padding:0;line-height:1.55">
+        <li>Open the Google Sheet whose <b>Extensions › Apps Script</b> made the web app link above (the link starts with the same <i>…/macros/s/…</i>).</li>
+        <li>In the editor: select everything (Ctrl+A), delete, paste the whole <b>ShipCube Sheet Script.gs.txt</b> from the <b>ShipCube Bot v2</b> folder. Click 💾 Save.</li>
+        <li><b>Deploy › Manage deployments</b> › click the ✎ pencil › <b>Version: New version</b> › <b>Deploy</b>. (Saving alone is not enough, and “New deployment” would make a NEW link.)</li>
+        <li>Allow the permissions if Google asks, then click <b>Test connection</b> here — it should say <b>script v11</b>.</li>
+      </ol></details>
   </div>
   <div class="set">
-    <h4>Team &amp; updates (git)</h4>
+    <h4>👥 Team &amp; updates (git)</h4>
     <div class="hint" id="teamInfo"></div>
     <div class="row" style="margin-top:6px;gap:6px">
       <button id="teamExport" title="Downloads team-config.json with these settings: put it in the bot folder (repo) and push">⬇ Export team-config.json</button>
@@ -281,7 +310,7 @@
     <div class="hint" style="margin-top:6px">Team PCs update with <b>UPDATE.bat</b> (or <code>git pull</code>) in the bot folder — the bot then reloads itself when it isn't running.
       Shared settings come from <b>team-config.json</b> in the repo. Keep the repo <b>private</b> (it holds the web app link + password).</div>
   </div>
-  <div class="row"><button class="p" id="saveSet">Save</button><button id="closeSet">Back</button><span class="hint" id="saveOut"></span></div>
+  <div class="row savebar"><button class="p" id="saveSet">Save</button><button id="closeSet">Back</button><span class="hint" id="saveOut"></span></div>
 </div>
 <script src="side.js"></script>
 </body></html>

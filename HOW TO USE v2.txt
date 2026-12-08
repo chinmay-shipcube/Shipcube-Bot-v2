@@ -21,6 +21,8 @@ SINGLE ORDERS  (tab "Single orders" in the panel)
     Columns (letters) : Order Id = PR, Order Number = PS, Status = PT   (change for each new block)
     Write in Status   : Completed
     Box rules         : 5 = 12X6X4 / 10 = 10x9x4 Box / 18 = 12x9x4 Box / * = 13x10x8_BOX   (1-5, 6-10, 11-18, 19+)
+    Change them in ⚙ Settings → Clients & box rules: one row per box ("1 – 5 units → 12X6X4"), + Add row / ✕ to remove,
+    the last row is "Above N units". Product rules (shampoo, brush, a SKU…) are edited the same way below it. Click Save.
     "Test: read 5 rows" shows what the bot sees.
   Panel:
     Rows: From 850 to 900 - or From 850 + "50 rows" (fills To = 899). Empty = every row.
@@ -33,7 +35,7 @@ SINGLE ORDERS  (tab "Single orders" in the panel)
     1. opens the order straight from its Order Id (or searches the Order Number on Single Orders)
     2. checks the page shows the SAME order number as the sheet
     3. clicks the top item on the left again and again until everything is in the package
-    4. reads the units in Package 1 and picks the box from the rules
+    4. counts the units, picks the box from the rules BEFORE the last item is packed, then checks the Package 1 count
     5. clicks Complete order (the main part of the button, never the arrow) and waits for ShipHero
     6. writes "Completed" in the Status column (checks the order is still on that row first)
   It does NOT write Completed when something is off - the row goes in the yellow "need a look" box:

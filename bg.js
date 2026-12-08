@@ -373,7 +373,7 @@ async function soStart(fresh, openSheet, test, speed, check, sig) {
     return;
   }
   if (r.cols) { tgt.orderCol = r.cols.order; tgt.statusCol = r.cols.status; tgt.idCol = r.cols.id; tgt.tab = r.sheet; }
-  log(`Client ${soClient(c).name}: ${String(soClient(c).rules || "").split(/\n/).filter(Boolean).join(" · ")}`, "muted");
+  log(`Client ${soClient(c).name}: ${String(soClient(c).rules || "").split(/\n/).filter(Boolean).join(" · ")}${soClient(c).sub != null ? ` · product rules: ${String(soClient(c).sub).split(/\n/).filter((l) => l.trim() && !/^\s*#/.test(l)).length}` : ""}`, "muted");
   log(`Sheet “${r.file || ""}${r.file ? " › " : ""}${r.sheet}”: Order Id ${tgt.idCol || "—"} · Order Number ${tgt.orderCol} · Status ${tgt.statusCol}`, "muted");
   let items = r.items || [];
   const total = items.length;
@@ -596,7 +596,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (msg.op === "job") {
       const s = await getSO(); const c = await getCfg();
       const a = s && s.running && s.active[me];
-      sendResponse({ ok: true, job: a ? { item: a.item, via: a.via, dry: s.dry, rules: (s.client || soClient(c)).rules || DEF_RULES, match: "" /* no client check: the sheet is already sorted by client */, client: (s.client || soClient(c)).name, value: c.so.value || "Completed", n: Object.keys(s.active).indexOf(String(me)) + 1, left: soLeft(s) } : null });
+      sendResponse({ ok: true, job: a ? { item: a.item, via: a.via, dry: s.dry, rules: (s.client || soClient(c)).rules || DEF_RULES, sub: (s.client || soClient(c)).sub, match: "" /* no client check: the sheet is already sorted by client */, client: (s.client || soClient(c)).name, value: c.so.value || "Completed", n: Object.keys(s.active).indexOf(String(me)) + 1, left: soLeft(s) } : null });
     } else if (msg.op === "beat") {
       await locked(async () => { const s = await getSO(); if (s && s.active[me]) { s.active[me].beat = Date.now(); if (msg.stage) s.active[me].stage = msg.stage; await setSO(s); } });
       sendResponse({ ok: true });
@@ -749,7 +749,8 @@ async function applyTeamConfig(force) {
       t.sheets.forEach((x) => { if (x && x.url && !have.some((h) => h.url === x.url)) have.push({ name: x.name || "Sheet", url: x.url }); });
       so.sheets = have;
     }
-    if (Array.isArray(t.clients) && t.clients.length) so.clients = t.clients.map((x) => ({ name: x.name, match: x.match || "", rules: Array.isArray(x.rules) ? x.rules.join("\n") : String(x.rules || "") }));
+    if (Array.isArray(t.clients) && t.clients.length) so.clients = t.clients.map((x) => Object.assign({ name: x.name, match: x.match || "", rules: Array.isArray(x.rules) ? x.rules.join("\n") : String(x.rules || "") },
+      x.productRules != null ? { sub: Array.isArray(x.productRules) ? x.productRules.join("\n") : String(x.productRules) } : {}));
     if (t.client) so.client = t.client;
     if (t.completedWord) so.value = t.completedWord;
     if (t.errorWord) so.errValue = t.errorWord;

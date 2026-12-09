@@ -24,7 +24,7 @@
   const SECTION_TITLE = "decide how each individual order will be packed";
   // =============================================================
 
-  const VERSION = "3.0.10";
+  const VERSION = "3.1.0";
   const LS_AUTO = "shipcubeBot.auto";
   const LS_ROWS = "shipcubeBot.rows";
   const ROW_CHOICES = ["auto", "off", "25", "50", "75", "100", "250", "500", "1000"];
@@ -2919,13 +2919,20 @@
       const moved = await waitFor(() => { const n = soSides(); return (n.left.length + "|" + n.rightUnits + "|" + n.right.length) !== sig; }, 3000, 150);
       if (!moved) {
         if (++stuck >= 3) {
-          // a kit row the bot didn't recognise: it never moves. Skip it, show its items, count again, go on with its items.
-          const rt = rowTextOf(s.left[0]);
-          if (/\bkits?\b/i.test(rt) && !kitSkip.has(ownText(s.left[0]))) {
-            kitSkip.add(ownText(s.left[0])); stuck = 0;
-            soStage("pack", `row ${it.row} · kit found — packing its items…`);
+          // a row that never moves = a kit (its line says "kit", or its quantity isn't a plain number like "1 kit"):
+          // skip it and click the items listed BELOW it instead; count again and go on.
+          const stuckLeaf = s.left[0], key = ownText(stuckLeaf), rt = rowTextOf(stuckLeaf);
+          const kitLike = /\bkits?\b/i.test(rt) || rowQty(stuckLeaf, skuLeaves()) == null;
+          if (kitLike && !kitSkip.has(key)) {
+            kitSkip.add(key); stuck = 0;
+            soStage("pack", `row ${it.row} · kit found — packing the items under it…`);
             await expandKits();
-            if (!preBox) { const L = soLeftUnits(), sn = soSides(); planUnits = (!L.unknown && L.units > 0 && !sn.rightUnknown) ? L.units + sn.rightUnits : 0; await preSelect(3); }
+            const kRow = soSides().kits.find((l) => ownText(l) === key);
+            const below = kRow ? soSides().left.filter((l) => l.getBoundingClientRect().top > kRow.getBoundingClientRect().top) : soSides().left;
+            if (!below.length && !soSides().left.length) return soDone({ ok: false, msg: "a kit row didn't move and no items showed under it — please pack this order by hand" });
+            { const L = soLeftUnits(), sn = soSides(); planUnits = (!L.unknown && L.units > 0 && !sn.rightUnknown) ? L.units + sn.rightUnits : 0; }   // count again without the kit row
+            if (preBox && planUnits) { const np = boxPlan(planUnits, seenItems); if (np.box && !sameBox(np.box, preBox)) preBox = null; }    // the box chosen earlier counted the kit row: choose again
+            if (!preBox) await preSelect(3);
             continue;
           }
           return soDone({ ok: false, msg: "clicking the item on the left didn't move it into the package" });

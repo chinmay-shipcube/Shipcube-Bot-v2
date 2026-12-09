@@ -643,6 +643,25 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (op === "testNotify") { sendResponse({ ok: true }); notifyDone("ShipCube Bot — test notification", "This is how it looks when a run finishes.", true); return; }
     if (op === "stopSound") { sendResponse({ ok: true }); chrome.offscreen.closeDocument().catch(() => {}); return; }
     if (op === "soWriteNow") { sendResponse({ ok: true }); soFlush(true); return; }
+    if (op === "soClearFailed") { await locked(async () => { const s = await getSO(); if (s) { s.failed = []; await setSO(s); } }); sendResponse({ ok: true }); return; }
+    if (op === "soMarkFulfilled") {               // ✓ Mark fulfilled as Completed: rows whose problem is "The order is fulfilled…"
+      const c = await getCfg(), val = c.so.value || "Completed";
+      const isFul = (m) => { m = String(m || ""); return /\bfulfill?ed\b|already\s+(been\s+)?(shipped|fulfill?ed)/i.test(m) && !/\bnot\s+(been\s+|yet\s+)?fulfill?ed\b/i.test(m); };
+      let n = 0, rows = [];
+      await locked(async () => {
+        const s = await getSO(); if (!s || !s.failed) return;
+        const hit = s.failed.filter((f) => isFul(f.msg));
+        if (!hit.length) return;
+        s.failed = s.failed.filter((f) => !isFul(f.msg));
+        s.writes = (s.writes || []).concat(hit.map((f) => ({ row: f.row, order: f.order, value: val })));
+        s.fail = Math.max(0, (s.fail || 0) - hit.length); s.ok = (s.ok || 0) + hit.length;
+        n = hit.length; rows = hit.map((f) => f.row);
+        await setSO(s);
+      });
+      if (!n) { sendResponse({ ok: false, error: "No “order is fulfilled” rows" }); return; }
+      log(`✓ ${n} fulfilled order(s) marked “${val}” (rows ${rows.join(", ")}) — writing to the sheet…`, "ok");
+      sendResponse({ ok: true, n }); soFlush(true); return;
+    }
     if (op === "soRetry") { sendResponse({ ok: true }); soRetryFailed(); return; }
     if (op === "soStart") { sendResponse({ ok: true }); soStart(!!msg.fresh, msg.openSheet || "", false, msg.speed, msg.check, msg.sig); return; }
     if (op === "soPause") { await locked(async () => { const s = await getSO(); if (s) { s.paused = true; await setSO(s); } }); log("⏸ Paused — tabs finish the order they're on, then wait.", "warn"); sendResponse({ ok: true }); return; }

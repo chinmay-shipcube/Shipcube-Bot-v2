@@ -452,6 +452,8 @@ const esc = (s) => String(s == null ? "" : s).replace(/[&<>]/g, (c) => ({ "&": "
 function step(k, st) { const el = document.querySelector(`[data-step="${k}"]`); if (el) el.className = "st" + (st ? " " + st : ""); }
 const STAGE = { load: "loading", search: "searching", open: "opening", pack: "packing items", box: "choosing box", complete: "completing" };
 let soProbsHtml = "";
+// ShipHero's "The order is fulfilled…" / "already shipped" (not "not fulfilled" / "unfulfilled")
+const isFulfilledMsg = (m) => { m = String(m || ""); return /\bfulfill?ed\b|already\s+(been\s+)?(shipped|fulfill?ed)/i.test(m) && !/\bnot\s+(been\s+|yet\s+)?fulfill?ed\b/i.test(m); };
 function renderSO() {
   const s = so;
   const left = s ? (s.items.length - s.pos) + (s.retry || []).length : 0;
@@ -491,13 +493,20 @@ function renderSO() {
   $("soProbs").classList.toggle("hide", !f.length);
   if (f.length) {
     const show = (x) => { const m = /^error sku - (.*)$/.exec(x.msg || ""); return m ? m[1] : x.msg; };   // SKU errors: show just the SKU(s), easy to copy
-    const html = `<b>${f.length} order(s) need a look</b> <button id="cpF">Copy list</button>${f.some((x) => /^error sku - /.test(x.msg || "")) ? ` <button id="cpSku">Copy SKUs</button>` : ""}<div class="pl">${f.map((x) => `<div class="lnk" data-row="${x.row}" title="Click: show this row in the sheet">${esc(`row ${x.row}\t${x.order}\t${show(x)}`)}</div>`).join("")}</div>`;
+    const nFul = f.filter((x) => isFulfilledMsg(x.msg)).length;
+    const html = `<b>${f.length} order(s) need a look</b> <button id="cpF">Copy list</button> <button id="clrF" title="Empties this list (the sheet is not changed; ↻ Retry failed then has nothing to retry)">✕ Clear list</button>${nFul ? ` <button id="mkDone" title="Writes “${esc(cfg.so.value || "Completed")}” in Status for the rows whose problem is “The order is fulfilled…” and takes them off this list">✓ Mark fulfilled as ${esc(cfg.so.value || "Completed")} (${nFul})</button>` : ""}${f.some((x) => /^error sku - /.test(x.msg || "")) ? ` <button id="cpSku">Copy SKUs</button>` : ""}<div class="pl">${f.map((x) => `<div class="lnk" data-row="${x.row}" title="Click: show this row in the sheet">${esc(`row ${x.row}\t${x.order}\t${show(x)}`)}</div>`).join("")}</div>`;
     if (html !== soProbsHtml) {                      // only redraw when the list really changed, and keep the scroll position (it jumped back to the left during a run)
       const old = $("soProbs").querySelector(".pl"), sl = old ? old.scrollLeft : 0, st = old ? old.scrollTop : 0;
       $("soProbs").innerHTML = html; soProbsHtml = html;
       const nw = $("soProbs").querySelector(".pl"); if (nw) { nw.scrollLeft = sl; nw.scrollTop = st; }
     }
     $("cpF").onclick = () => navigator.clipboard.writeText("Row\tOrder\tProblem\n" + f.map((x) => `${x.row}\t${x.order}\t${show(x)}`).join("\n"));
+    $("clrF").onclick = () => send("soClearFailed");
+    if ($("mkDone")) $("mkDone").onclick = async () => {
+      const b = $("mkDone"); b.disabled = true; b.textContent = "Writing…";
+      const r = await send("soMarkFulfilled");
+      if (!r.ok) { b.disabled = false; b.textContent = r.error || "Nothing to mark"; }
+    };
     if ($("cpSku")) $("cpSku").onclick = () => { const u = []; f.forEach((x) => { const m = /^error sku - (.*)$/.exec(x.msg || ""); if (m) m[1].split(/,\s*/).forEach((k) => { if (k && u.indexOf(k) < 0) u.push(k); }); }); navigator.clipboard.writeText(u.join("\n")); };
   } else soProbsHtml = "";
   $("soAlert").classList.add("hide");

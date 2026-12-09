@@ -24,7 +24,7 @@
   const SECTION_TITLE = "decide how each individual order will be packed";
   // =============================================================
 
-  const VERSION = "3.0.9";
+  const VERSION = "3.0.10";
   const LS_AUTO = "shipcubeBot.auto";
   const LS_ROWS = "shipcubeBot.rows";
   const ROW_CHOICES = ["auto", "off", "25", "50", "75", "100", "250", "500", "1000"];
@@ -2599,8 +2599,18 @@
   }
   // KITS: a row like "Shampoo + Conditioner Combo 2pc · SKU 68738NCOS · 1 kit" can't be packed itself -
   // its items listed under it are packed one by one. Kit rows are found by the "N kit(s)" label on the same line.
+  // "1 kit" - also when ShipHero splits it into parts like <b>1</b> kit (the smallest element holding the whole text)
+  const KIT_RE = /^\d+\s*kits?$/i;
   function kitLabels() {
-    return [...document.querySelectorAll("div, span, p, td, small, b, strong")].filter((e) => !e.closest("#shipcube-bot, #shipcube-so") && e.childElementCount === 0 && visible(e) && /^\d+\s*kits?$/i.test((e.textContent || "").trim()));
+    return [...document.querySelectorAll("div, span, p, td, small, b, strong, label")].filter((e) => !e.closest("#shipcube-bot, #shipcube-so") && e.childElementCount <= 3 && visible(e) &&
+      KIT_RE.test((e.textContent || "").replace(/\s+/g, " ").trim()) && ![...e.children].some((c) => KIT_RE.test((c.textContent || "").replace(/\s+/g, " ").trim())));
+  }
+  // kit rows found the hard way (clicked and didn't move, and the row says "kit"): remembered by their SKU text for this order
+  let kitSkip = new Set();
+  function rowTextOf(leaf) {
+    const all = skuLeaves(); let p = leaf, row = leaf;
+    for (let i = 0; i < 8 && p.parentElement; i++) { p = p.parentElement; if (all.filter((x) => x !== leaf && p.contains(x)).length) break; row = p; }
+    return (row.innerText || "").replace(/\s+/g, " ");
   }
   function isKitLeaf(leaf, kl) {
     const r = leaf.getBoundingClientRect(), cy = r.top + r.height / 2;
@@ -2608,9 +2618,10 @@
   }
   function soSides() {
     const b = soBoundary(), all = skuLeaves(), kl = kitLabels();
-    const items = kl.length ? all.filter((l) => !isKitLeaf(l, kl)) : all;
+    const isKit = (l) => kitSkip.has(ownText(l)) || (kl.length && isKitLeaf(l, kl));
+    const items = all.filter((l) => !isKit(l));
     const left = items.filter((l) => l.getBoundingClientRect().left < b), right = items.filter((l) => l.getBoundingClientRect().left >= b);
-    const kits = kl.length ? all.filter((l) => isKitLeaf(l, kl) && l.getBoundingClientRect().left < b) : [];
+    const kits = all.filter((l) => isKit(l) && l.getBoundingClientRect().left < b);
     const rq = right.map((l) => rowQty(l, all));
     return { left, right, kits, rightUnits: rq.reduce((a, n) => a + (n || 0), 0), rightUnknown: rq.some((n) => n == null) };
   }
@@ -2832,6 +2843,7 @@
   // 2) packing page
   async function soPack(job) {
     const it = job.item;
+    kitSkip = new Set();
     soStage("load", `row ${it.row} · loading order…`);
     const findHead = () => [...document.querySelectorAll("h1, h2, h3, div, span")].find((el) => visible(el) && /^order\s*#/i.test(ownText(el)));
     const first = await waitFor(() => detailsModal() || findHead(), 25000);
@@ -2878,7 +2890,7 @@
     // ShipHero can buy the label the moment the LAST item lands in the package, and then the box is locked.
     // So: count the units from the left side first and choose the box BEFORE the last item is packed.
     const L0 = soLeftUnits(), s0 = soSides();
-    const planUnits = (!L0.unknown && L0.units > 0 && !s0.rightUnknown) ? L0.units + s0.rightUnits : 0;
+    let planUnits = (!L0.unknown && L0.units > 0 && !s0.rightUnknown) ? L0.units + s0.rightUnits : 0;
     let preBox = null, planBox = null;
     const preSelect = async (tries) => {
       if (preBox) return true;
@@ -2905,7 +2917,20 @@
       target.scrollIntoView({ block: "center" });
       realClick(target); clicks++;
       const moved = await waitFor(() => { const n = soSides(); return (n.left.length + "|" + n.rightUnits + "|" + n.right.length) !== sig; }, 3000, 150);
-      if (!moved) { if (++stuck >= 3) return soDone({ ok: false, msg: "clicking the item on the left didn't move it into the package" }); }
+      if (!moved) {
+        if (++stuck >= 3) {
+          // a kit row the bot didn't recognise: it never moves. Skip it, show its items, count again, go on with its items.
+          const rt = rowTextOf(s.left[0]);
+          if (/\bkits?\b/i.test(rt) && !kitSkip.has(ownText(s.left[0]))) {
+            kitSkip.add(ownText(s.left[0])); stuck = 0;
+            soStage("pack", `row ${it.row} · kit found — packing its items…`);
+            await expandKits();
+            if (!preBox) { const L = soLeftUnits(), sn = soSides(); planUnits = (!L.unknown && L.units > 0 && !sn.rightUnknown) ? L.units + sn.rightUnits : 0; await preSelect(3); }
+            continue;
+          }
+          return soDone({ ok: false, msg: "clicking the item on the left didn't move it into the package" });
+        }
+      }
       else stuck = 0;
     }
     await sleep(400);

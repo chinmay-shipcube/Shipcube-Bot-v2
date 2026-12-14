@@ -24,7 +24,7 @@
   const SECTION_TITLE = "decide how each individual order will be packed";
   // =============================================================
 
-  const VERSION = "3.1.1";
+  const VERSION = "3.1.2";
   const LS_AUTO = "shipcubeBot.auto";
   const LS_ROWS = "shipcubeBot.rows";
   const ROW_CHOICES = ["auto", "off", "25", "50", "75", "100", "250", "500", "1000"];
@@ -2971,23 +2971,44 @@
       : { ok: false, search: job.via === "direct", msg: "no Complete order button (already shipped?)" });
     soStage("complete", `row ${it.row} · completing…`);
     const before = location.href;
-    const ERR = /error|fail|unable|could not|couldn't|invalid|required|select a station/i, OKT = /complet|shipped|success/i;
+    const ERR = /error|fail|unable|could not|couldn't|invalid|required|select a station/i;
+    const OKT = /\b(completed|shipped|success(fully)?)\b/i;          // "Order completed" / "shipped" - not "Completing…" or "complete the station"
     const bn0 = errBanner(); if (bn0) { closeBanner(bn0); await sleep(300); }       // an old red banner must not be mistaken for a new one
     const errBefore = popupText(ERR), okBefore = popupText(OKT), dlgBefore = openDialog();
     const leaf = [...btn.querySelectorAll("span, div")].find((x) => x.childElementCount === 0 && /complete order/i.test(x.textContent || "")) || btn;
-    leaf.click();
-    const out = await waitFor(() => {
+    // while ShipHero works, the button shows a spinner instead of "Complete order": that is NOT done yet
+    const busy = () => { const b = btn.isConnected ? btn : null; if (!b || !visible(b)) return false; return !/complete order/i.test((b.innerText || "").replace(/\s+/g, " ")); };
+    const problem = () => {
       if (errBanner()) return "banner:";
-      const err = popupText(ERR);
-      if (err && err !== errBefore) return "err:" + err;
-      if (location.href !== before) return "nav";
+      const err = popupText(ERR); if (err && err !== errBefore) return "err:" + err;
       if (detailsModal()) return "det:";
       const dlg = openDialog(); if (dlg && dlg !== dlgBefore) return "dlg:" + dlg;
-      if (!completeBtn()) return "gone";
-      const okt = popupText(OKT); if (okt && okt !== okBefore) return "toast";
       return null;
-    }, 45000, 300);
-    if (!out) return soDone({ ok: false, msg: "no confirmation after Complete order (45 s) — check this order" });
+    };
+    leaf.click();
+    let sawBusy = false, backSince = 0;
+    let out = await waitFor(() => {
+      const pr = problem(); if (pr) return pr;
+      if (location.href !== before) return "nav";
+      if (busy()) { sawBusy = true; backSince = 0; return null; }   // spinner: keep waiting
+      if (!completeBtn()) return "gone";
+      if (sawBusy) { backSince = backSince || Date.now(); if (Date.now() - backSince > 2500) return "back"; }   // spinner ended and "Complete order" is back: it didn't go through
+      const okt = popupText(OKT); if (okt && okt !== okBefore && !ERR.test(okt)) return "toast";
+      return null;
+    }, 60000, 300);
+    // "gone" / "toast": make sure it really went through - the button must not come back with an error or as "Complete order" again
+    if (out === "gone" || out === "toast") {
+      const t0 = Date.now(); let back = 0, end = t0 + 3500;
+      while (Date.now() < end) {
+        await sleep(300);
+        if (location.href !== before) break;                     // moved on to the next page: done
+        const pr = problem(); if (pr) { out = pr; break; }
+        if (busy()) { end = Math.min(t0 + 60000, Math.max(end, Date.now() + 1500)); back = 0; continue; }   // still working
+        if (completeBtn()) { if (++back >= 4) { out = "back"; break; } } else back = 0;
+      }
+    }
+    if (!out) return soDone({ ok: false, msg: "no confirmation after Complete order (60 s) — check this order" });
+    if (out === "back") return soDone({ ok: false, retry: true, msg: "Complete order didn't go through (the button came back)" });
     if (out === "banner:") { const bn = errBanner(); const det = bn ? await readErrorDetails(bn) : "ShipHero error"; return soDone({ ok: false, detail: det, msg: det }); }
     if (/bulk[\s_-]*ship/i.test(out)) return soDone({ ok: false, msg: "bulk ship" });
     if (out.startsWith("err:")) return soDone({ ok: false, msg: "ShipHero: " + out.slice(4) });
